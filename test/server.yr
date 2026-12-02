@@ -382,6 +382,17 @@ __test the_diagnostics_carry_the_quick_fixes_of_the_server {
     }
 }
 
+__test a_version_of_the_flags_of_a_target_has_its_value {
+    let path = env::currentDir().push("test_resources/server/valued/src/main.yr");
+    let main = Document::ofPath(path.toStr());
+    let input = request(1i64, "initialize", "{\"capabilities\":{}}") ~ notification("initialized", "{}")
+        ~ opened(main, fs::readFile(path), 2i64)
+        ~ request(4i64, "shutdown", "null") ~ notification("exit", "null");
+
+    let (msgs, code) = session(input);
+    assert(code == 0 && published(msgs, main) != 0us && latest(msgs, main).len == 0us);
+}
+
 __test the_open_documents_of_a_target_are_checked_together {
     let dir = env::currentDir().push("test_resources/server");
     let shapes = Document::ofPath(dir.push("pkg/src/shapes.yr").toStr());
