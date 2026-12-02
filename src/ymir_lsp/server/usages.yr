@@ -1,14 +1,15 @@
 /**
  * The usages of an entity, gathered from the semantic indexes of several
- * compilations, the tokens of the entity matched by its declaration.
+ * compilations, the tokens of the entity matched by its declaration, and its
+ * renaming.
  */
 in usages;
 
 use ymirc::errors::lsp;
-use ymirc::lexing::word;
-use ymirc::semantic::index;
+use ymirc::lexing::{keys, word};
+use ymirc::semantic::{index, symbol};
 
-use std::config;
+use std::{config, fs};
 
 /**
  * @returns: the tokens of the indexes `indexes` naming the entity `occ` names,
@@ -42,5 +43,71 @@ pub fn highlights(occ: Occurrence, idx: &SemanticIndex, path: [c8], encoding: Po
         res:.push(h);
     }
 
+    res
+}
+
+/**
+ * @returns: whether the entity `occ` names can be renamed: it is not a module,
+ * and is declared by a token of its name, in one of the directories `dirs` and
+ * not in their `.deps`
+ */
+pub fn isRenamable(occ: Occurrence, dirs: [Path])-> bool {
+    if (occ.symbol of ModuleSymbol || occ.symbol of LazyModuleSymbol) return false;
+
+    let decl = occ.declLoc();
+    if (decl.isEof || decl.filename == "" || decl.str != occ.loc.str) return false;
+
+    for d in dirs {
+        let dir = d.toStr() ~ "/";
+        let file = decl.filename;
+        if (file.len > dir.len && file[0us .. dir.len] == dir) {
+            return ".deps" !in Path(file[dir.len .. $]).parts();
+        }
+    }
+
+    false
+}
+
+/**
+ * @returns: whether `name` is an identifier and not a keyword
+ */
+pub fn isIdentifier(name: [c8])-> bool {
+    if (name.len == 0us || (name[0us] >= '0' && name[0us] <= '9')) return false;
+    for c in name {
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) return false;
+    }
+
+    for k in ForbiddenKeys::__members__ if cast!{[c8]} (k) == name {
+        return false;
+    }
+
+    true
+}
+
+/**
+ * @returns: the `WorkspaceEdit` writing `newName` in place of the tokens `locs`
+ * whose text is `name`, by document
+ */
+pub fn renamed(locs: [&Word], name: [c8], newName: [c8], encoding: PositionEncoding)-> &Config {
+    let dmut files: [[c8] => ()] = copy [];
+    for l in locs {
+        files[l.filename] = ();
+    }
+
+    let dmut changes = copy Dict();
+    for file, _ in files {
+        let dmut edits = copy Array();
+        for l in locs if l.filename == file && l.str == name {
+            let dmut edit = copy Dict();
+            edit["range"] = lsp::JsonExporting::dumpRange(Location(l, l, encoding));
+            edit["newText"] = copy Str(newName);
+            edits:.push(edit);
+        }
+
+        changes[lsp::JsonExporting::uri(file)] = edits;
+    }
+
+    let dmut res = copy Dict();
+    res["changes"] = changes;
     res
 }
