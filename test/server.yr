@@ -322,7 +322,12 @@ __test the_diagnostics_carry_the_quick_fixes_of_the_server {
     let docs = copy [
         (Document::ofPath(dir.push("mutable.yr").toStr()), "in mutable;\n\nuse std::io;\n\nfn main () {\n    let x = 1;\n    x = 2;\n    let a = copy [1, 2];\n    a [0] = 3;\n    println (x, a);\n}\n"),
         (Document::ofPath(dir.push("unused.yr").toStr()), "in unused;\n\nuse std::conv;\nuse std::io;\n\nfn main () {\n    println (1);\n}\n"),
-        (Document::ofPath(dir.push("pkg/src/main.yr").toStr()), "mod .shapes;\n\nuse std::io;\n\nfn main () {\n    let s = scale (Square (2), 3);\n    println (s.side);\n}\n")
+        (Document::ofPath(dir.push("pkg/src/main.yr").toStr()), "mod .shapes;\n\nuse std::io;\n\nfn main () {\n    let s = scale (Square (2), 3);\n    println (s.side);\n}\n"),
+        (Document::ofPath(dir.push("rootless.yr").toStr()), "in rootless;\n\nmod sibling;\n\nfn main () {}\n"),
+        (Document::ofPath(dir.push("unmutated.yr").toStr()), "in unmutated;\n\nuse std::io;\n\nfn one ()-> i32 {\n    1\n}\n\nfn main () {\n    let mut x = one ();\n    println (x);\n}\n"),
+        (Document::ofPath(dir.push("versioned.yr").toStr()), "in versioned;\n\nfn main () {\n    cte if __version!Linux {}\n}\n"),
+        (Document::ofPath(dir.push("referenced.yr").toStr()), "in referenced;\n\nfn set (ref mut x: i32) {\n    x = 2;\n}\n\nfn main () {\n    let mut y = 1;\n    set (y);\n}\n"),
+        (Document::ofPath(dir.push("rebound.yr").toStr()), "in rebound;\n\nuse std::io;\n\nfn main () {\n    let dmut a = copy [1, 2];\n    a = copy [3];\n    println (a);\n}\n")
     ];
 
     let mut input = request(1i64, "initialize", "{\"capabilities\":{}}") ~ notification("initialized", "{}");
@@ -336,8 +341,18 @@ __test the_diagnostics_carry_the_quick_fixes_of_the_server {
     let titles: [[[c8]]] = copy [
         copy ["Declare x mut", "Declare a dmut"],
         copy ["Remove the use of std::conv"],
-        copy ["use shapes"]
+        copy ["use shapes"],
+        copy ["Write mod .sibling;"],
+        copy ["Declare x immutable"],
+        copy ["Write __pragma!has_version(Linux)"],
+        copy ["reference it explicitly with ref"],
+        copy ["declare it mut"]
     ];
+
+    // a variable declaring more mutability than it consumes is a warning
+    for uri in [docs[4]._0, docs[7]._0] {
+        assert(latest(msgs, uri)[0].int("severity") ?? 0i64 == 2i64, uri);
+    }
 
     let mut fixed: [[c8]] = [];
     for i in 0us .. docs.len {
