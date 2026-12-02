@@ -135,7 +135,7 @@ fn unitOf(dir: Path, cfg: &Config, ts: [Target], t: Target, tests: bool, module:
     if (tests) includes = includes ~ [t.root];
 
     let prefix = if (fl.prefix.isEmpty()) { Unit::stdPrefix(dir, cfg) } else { fl.prefix };
-    Unit(if (tests) { t.tests } else { t.root }, module-> module, includes-> unique(includes) ~ fl.includes, versions-> fl.versions, prefix-> prefix, standalone-> fl.standalone)
+    Unit(if (tests) { t.tests } else { t.root }, module-> module, includes-> unique(includes) ~ fl.includes, versions-> fl.versions, prefix-> prefix, standalone-> fl.standalone, compiler-> Unit::compilerOf(dir, cfg))
 }
 
 /**
