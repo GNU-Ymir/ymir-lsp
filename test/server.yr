@@ -549,8 +549,8 @@ __test the_semantic_tokens_are_the_entities_of_the_document_its_declarations_mar
 
     let provider = response(msgs, 1i64).at("result", "capabilities", "semanticTokensProvider");
     assert(provider.boolean("full") ?? false);
-    assert(copy [t.str() ?? "" for t in provider.elements("legend", "tokenTypes")] == ["namespace", "type", "class", "enum", "interface", "struct", "parameter", "variable", "property", "function", "method", "macro"]);
-    assert(copy [t.str() ?? "" for t in provider.elements("legend", "tokenModifiers")] == ["declaration"]);
+    assert(copy [t.str() ?? "" for t in provider.elements("legend", "tokenTypes")] == ["namespace", "type", "class", "enum", "interface", "struct", "parameter", "variable", "property", "function", "method", "macro", "decorator"]);
+    assert(copy [t.str() ?? "" for t in provider.elements("legend", "tokenModifiers")] == ["declaration", "async"]);
 
     // the module, the class, its field, constructor and method, their parameters and locals, the undefined symbol left out
     let data = copy [d.int() ?? -1i64 for d in response(msgs, 2i64).elements("result", "data")];
@@ -569,4 +569,71 @@ __test the_semantic_tokens_are_the_entities_of_the_document_its_declarations_mar
                     0i64, 4i64, 1i64, 2i64, 0i64,
                     1i64, 4i64, 1i64, 7i64, 0i64,
                     0i64, 2i64, 3i64, 10i64, 0i64]);
+}
+
+/**
+ * @returns: the tokens of `data`, the semantic tokens of `text`, each as its
+ * text, its type and its modifiers
+ */
+fn decoded(data: [i64], text: [c8])-> [[c8]] {
+    let mut starts: [usize] = copy [0us];
+    for i in 0us .. text.len if text[i] == '\n' {
+        starts ~= [i + 1us];
+    }
+
+    let mut res: [[c8]] = [];
+    let mut line = 0us;
+    let mut col = 0us;
+    let mut k = 0us;
+    while (k + 4us < data.len) {
+        if (data[k] != 0i64) {
+            line += cast!usize(data[k]);
+            col = cast!usize(data[k + 1us]);
+        } else {
+            col += cast!usize(data[k + 1us]);
+        }
+
+        let s = starts[line] + col;
+        res ~= [text[s .. s + cast!usize(data[k + 2us])] ~ ":" ~ std::conv::to!{[c8]} (data[k + 3us]) ~ ":" ~ std::conv::to!{[c8]} (data[k + 4us])];
+        k += 5us;
+    }
+
+    res
+}
+
+__test the_tags_mocks_named_uses_and_async_functions_are_typed_and_outlined {
+    let path = env::currentDir().push("test_resources/server/entities.yr");
+    let uri = Document::ofPath(path.toStr());
+    let text = fs::readFile(path);
+    let doc = "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ "}}";
+
+    let input = request(1i64, "initialize", "{\"capabilities\":{}}")
+        ~ notification("initialized", "{}")
+        ~ opened(uri, text, 2i64)
+        ~ request(3i64, "textDocument/semanticTokens/full", doc)
+        ~ request(4i64, "workspace/symbol", "{\"query\":\"\"}")
+        ~ request(5i64, "shutdown", "null")
+        ~ notification("exit", "null");
+
+    let (msgs, code) = session(input);
+    assert(code == 0 && latest(msgs, uri).len == 0us);
+
+    // a tag is a decorator, a mock and a named use typed as what they stand for, an async function marked so
+    let toks = decoded(copy [d.int() ?? -1i64 for d in response(msgs, 3i64).elements("result", "data")], text);
+    for t in ["marked:12:1", "marked:12:0", "Twice:9:1", "sq:9:3", "P:9:0", "M:0:0"] {
+        assert(t in toks, t);
+    }
+
+    // the tag and the mock in the outline, the companion module of a class grouped under it
+    let outline = response(msgs, 2i64).elements("result");
+    assert(names(outline) == ["marked", "twice", "Twice", "sq", "A", "main"]);
+    assert(outline[0].int("kind") ?? 0i64 == 11i64 && outline[2].int("kind") ?? 0i64 == 12i64);
+    assert(names(outline[4].elements("children")) == ["self", "make"]);
+
+    let mut kinds: [[c8]] = [];
+    for s in response(msgs, 4i64).elements("result") if s.str("containerName") ?? "" == "entities" {
+        kinds ~= [(s.str("name") ?? "") ~ ":" ~ std::conv::to!{[c8]} (s.int("kind") ?? 0i64)];
+    }
+
+    assert("marked:11" in kinds && "Twice:12" in kinds && "P:12" in kinds && "M:2" in kinds);
 }
