@@ -5,11 +5,18 @@ lock-version = 1
 [[package]]
 name = "std"
 url = "git:https://github.com/GNU-Ymir/yruntime.git"
-version = "1.16.6"
-sha = "259f265dcde80d3856e9fc94a4bd51393f3fc9f8"
+version = "4.2.0"
+bundled = true
 
 [[package]]
 name = "ymirc"
 url = "git:https://github.com/GNU-Ymir/bootstrap.git"
-version = "1.10.4"
-sha = "827b10e38dacfa59d216240d63bcc6ca31dc006d"
+version = "1.15.0"
+sha = "62af95a9c1799242178bf074296e0047258b4c82"
+dependencies = ["git:https://github.com/GNU-Ymir/yruntime.git"]
+
+[[package]]
+name = "ymirc/std"
+url = "git:https://github.com/GNU-Ymir/yruntime.git"
+version = "4.1.1"
+sha = "2a5064a69f117bca5e839c4e2e93e7c0415bc40e"
