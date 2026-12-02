@@ -1,0 +1,18 @@
+in enums;
+
+enum Color
+| RED   = 1
+| GREEN = 2
+;
+
+enum Name : [c8]
+| FIRST = "first"
+| SECOND = "second"
+;
+
+fn main () {
+    let c = Color::RED;
+    let d = Color::GREEN;
+    let n = Name::FIRST;
+    let _ = (c, d, n, Color::RED);
+}
