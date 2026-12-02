@@ -5,8 +5,8 @@ use ymir_lsp::{server, sys, transport};
 use ymirc::global::common;
 
 use std::{conv, io};
-use std::config::_;
-use std::config::args::errors;
+use std::config;
+use std::config::args;
 
 /**
  * @returns: the port given to the option `name` of `cfg`, none if the option is absent
