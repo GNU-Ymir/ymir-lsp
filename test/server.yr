@@ -712,3 +712,57 @@ __test the_completion_lists_the_locals_and_the_declarations_in_scope_and_the_mem
     assert(labels(response(msgs, 3i64)) == ["p", "value", "completion", "main", "other", "Point"]);
     assert(labels(response(msgs, 4i64)) == ["x", "y"]);
 }
+
+/**
+ * @returns: the parameters of a rename request at the position `pos`, to `name`
+ */
+fn renaming(pos: [c8], name: [c8])-> [c8] {
+    pos[0us .. $ - 1us] ~ ",\"newName\":\"" ~ name ~ "\"}"
+}
+
+/**
+ * @returns: the positions of the edits of the workspace edit `edit` in the document `uri`, as `line:character`
+ */
+fn renamedAt(edit: &Config, uri: [c8])-> [[c8]] {
+    use std::algorithm::sorting;
+
+    sort(copy [std::conv::to!{[c8]} (e.int("range", "start", "line") ?? -1i64) ~ ":" ~ std::conv::to!{[c8]} (e.int("range", "start", "character") ?? -1i64)
+               for e in edit.elements("result", "changes", uri)])
+}
+
+__test a_rename_edits_the_tokens_naming_the_entity_declared_in_the_workspace {
+    let path = env::currentDir().push("test_resources/server/rename.yr");
+    let uri = Document::ofPath(path.toStr());
+    let doc = "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ "}}";
+
+    let input = request(1i64, "initialize", "{\"capabilities\":{\"textDocument\":{\"rename\":{\"prepareSupport\":true}}}}")
+        ~ notification("initialized", "{}")
+        ~ opened(uri, fs::readFile(path), 2i64)
+        ~ request(3i64, "textDocument/prepareRename", at(doc, 21, 9))
+        ~ request(4i64, "textDocument/rename", renaming(at(doc, 21, 9), "count"))
+        ~ request(5i64, "textDocument/rename", renaming(at(doc, 22, 18), "Pt"))
+        ~ request(6i64, "textDocument/rename", renaming(at(doc, 5, 12), "y"))
+        ~ request(7i64, "textDocument/prepareRename", at(doc, 23, 5))
+        ~ request(8i64, "textDocument/prepareRename", at(doc, 0, 4))
+        ~ request(9i64, "textDocument/rename", renaming(at(doc, 16, 4), "fn"))
+        ~ request(10i64, "shutdown", "null")
+        ~ notification("exit", "null");
+
+    let (msgs, code) = session(input);
+    assert(code == 0 && latest(msgs, uri).len == 0us);
+    assert(response(msgs, 1i64).boolean("result", "capabilities", "renameProvider", "prepareProvider") ?? false);
+
+    // a local is renamed where it is declared and named, the parameter of the same name left as it is
+    assert(response(msgs, 3i64).str("result", "placeholder") ?? "" == "lines");
+    assert(response(msgs, 3i64).int("result", "range", "start", "line") ?? -1i64 == 21i64);
+    assert(renamedAt(response(msgs, 4i64), uri) == ["21:8", "22:24", "23:35"]);
+
+    // a class from one of its constructions, a field with the parameter of its constructor left as it is
+    assert(renamedAt(response(msgs, 5i64), uri) == ["22:17", "4:6"]);
+    assert(renamedAt(response(msgs, 6i64), uri) == ["12:13", "23:25", "5:12", "8:13"]);
+
+    // a symbol of the std and a module are not renamed, nor is anything to a keyword
+    assert(response(msgs, 7i64).at("result") ?? copy config::None() of config::None);
+    assert(response(msgs, 8i64).at("result") ?? copy config::None() of config::None);
+    assert(response(msgs, 9i64).int("error", "code") ?? 0i64 == -32602i64);
+}
