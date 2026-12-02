@@ -4,7 +4,7 @@ use ymir_lsp::format;
 
 use std::{env, fs};
 
-def CASES = ["alignment", "asyncs", "binary", "chains", "comments", "conditions", "declarations", "indexes", "lists", "mocks", "modules", "spacing", "strings", "tags", "uses"];
+def CASES = ["alignment", "asyncs", "binary", "chains", "comments", "conditions", "declarations", "indexes", "lists", "mocks", "modules", "named_uses", "spacing", "strings", "tags", "uses"];
 
 /**
  * @returns: the source of the case `name` of the resources, and its canonical form
@@ -80,6 +80,15 @@ __test the_use_declarations_are_rewritten_importing_and_no_longer_importing_path
     assert((format::imports("u.yr", src, add-> copy [copy ["std", "io"]], remove-> []) ?? copy [TextEdit(0us, 0us, "")]).len == 0us);
     let only = "in u;\n\nuse std::conv;\n\n/** doc */\nfn main () {}\n";
     assert(applied(only, format::imports("u.yr", only, add-> [], remove-> copy [copy ["std", "conv"]]) ?? []) == "in u;\n\n/** doc */\nfn main () {}\n");
+}
+
+__test a_named_use_is_kept_where_it_is_between_the_imports {
+    let src = "in u;\n\nuse std::io;\npub use SHOW = std::io::println;\nuse std::conv;\nuse P = std::io::print;\n\nfn main () {}\n";
+    let added = format::imports("u.yr", src, add-> copy [copy ["shapes"]], remove-> []) ?? [];
+    assert(applied(src, added) == "in u;\n\nuse shapes;\n\nuse std::io;\npub use SHOW = std::io::println;\nuse std::conv;\nuse P = std::io::print;\n\nfn main () {}\n");
+
+    let removed = format::imports("u.yr", src, add-> [], remove-> copy [copy ["std", "conv"]]) ?? [];
+    assert(applied(src, removed) == "in u;\n\nuse std::io;\npub use SHOW = std::io::println;\nuse P = std::io::print;\n\nfn main () {}\n");
 }
 
 __test a_use_is_added_after_the_module_name_when_there_is_none {
