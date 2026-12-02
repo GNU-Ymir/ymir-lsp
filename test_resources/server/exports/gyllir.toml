@@ -1,0 +1,9 @@
+name = "exports"
+type = "executable"
+version = "0.1.0"
+license = "GPL-v3"
+authors = ["Emile Cadorel <ecadorel@gmail.com>"]
+description = "A package re-exporting a function by a named use"
+
+[registry]
+local = "/nonexistent/exports"

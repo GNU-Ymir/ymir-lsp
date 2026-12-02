@@ -213,7 +213,15 @@ fn collect(sym: &Symbol, dmut seen: [[c8] => ()], dmut files: [[c8] => [Workspac
         files[sym.loc.filename] = [];
     }
 
+    for s in sym.useAliases {
+        if let a: &UseAliasSymbol = s && (!a.loc.isEof && a.loc.filename != "") {
+            let decl = WorkspaceSymbol(a.loc.str, aliasKind(a), container, a.loc, a.protection == Protection::PUBLIC);
+            files[a.loc.filename] = (files[a.loc.filename] ?? []) ~ [decl];
+        }
+    }
+
     for s in sym.allLocalSymbols(protection-> Protection::PRIVATE) {
+        if (s of UseAliasSymbol) continue;
         if (s of ModuleSymbol) {
             collect(s, alias seen, alias files);
             continue;
@@ -230,6 +238,18 @@ fn collect(sym: &Symbol, dmut seen: [[c8] => ()], dmut files: [[c8] => [Workspac
     for u in sym.used {
         collect(u, alias seen, alias files);
     }
+}
+
+/**
+ * @returns: the kind of what the named `use` `a` binds, a module if none of
+ * its targets is a top-level declaration
+ */
+fn aliasKind(a: &UseAliasSymbol)-> SymbolKind {
+    for t in a.targets {
+        if let Ok(k) = kindOf(t) return k;
+    }
+
+    SymbolKind::MODULE
 }
 
 /**

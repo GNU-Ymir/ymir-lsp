@@ -190,34 +190,34 @@ fn editsOf(src: &Source, out: [c8], spans: [Span])-> [TextEdit] {
 
 /**
  * Check that `out` parses, and holds the tokens of `src` in their order, the
- * string literals split being concatenated, and the `use` declarations
- * rewritten importing the same paths
+ * string literals split being concatenated, and the blocks of `use`
+ * declarations `uses` rewritten importing the same paths
  * @throws:
  *   - FormatError: if it does not
  */
-fn check(path: [c8], src: &Source, m: &ModuleDecl, out: [c8], spans: [Span], uses: (UseBlock)?)
+fn check(path: [c8], src: &Source, m: &ModuleDecl, out: [c8], spans: [Span], uses: [UseBlock])
     throws ErrorMsg, FormatError
 {
     let res = Source::read(path, out);
     let dmut visitor = copy SyntaxVisitor::fromStr(path, out);
     let om = visitor:.read();
 
-    let mut skipped = (src.len, src.len);
-    let mut outSkipped = (out.len, out.len);
-    if let Ok(u) = uses {
-        skipped = (u.first, u.last);
+    let mut skipped: [(usize, usize)] = [];
+    let mut outSkipped: [(usize, usize)] = [];
+    for u in uses {
+        skipped ~= [(u.first, u.last)];
         for sp in spans if sp.first == u.first {
-            outSkipped = (sp.start, sp.end);
+            outSkipped ~= [(sp.start, sp.end)];
         }
     }
 
     let mut before: [usize] = [];
-    for i in 0us .. src.len if i < skipped._0 || i > skipped._1 {
+    for i in 0us .. src.len if !within(skipped, i, true) {
         before ~= [i];
     }
 
     let mut after: [usize] = [];
-    for i in 0us .. res.len if res.starts[i] < outSkipped._0 || res.starts[i] >= outSkipped._1 {
+    for i in 0us .. res.len if !within(outSkipped, res.starts[i], false) {
         after ~= [i];
     }
 
@@ -233,6 +233,17 @@ fn check(path: [c8], src: &Source, m: &ModuleDecl, out: [c8], spans: [Span], use
     if (usePaths(m) != usePaths(om)) {
         throw copy FormatError("the canonical form of the file would not import the same paths");
     }
+}
+
+/**
+ * @returns: whether `i` is in one of the ranges `rs`, their end included if `closed`
+ */
+fn within(rs: [(usize, usize)], i: usize, closed: bool)-> bool {
+    for r in rs if i >= r._0 && (i < r._1 || (closed && i == r._1)) {
+        return true;
+    }
+
+    false
 }
 
 /**
@@ -411,7 +422,8 @@ fn rewriteUses(src: &Source, m: &ModuleDecl, add: [[[c8]]], remove: [[[c8]]])-> 
 }
 
 /**
- * @returns: the runs of top-level `use` declarations of `m`, the tokens of `src`
+ * @returns: the runs of top-level `use` declarations of `m` importing a path,
+ * the tokens of `src`, a named `use` ending a run
  */
 fn useRuns(src: &Source, m: &ModuleDecl)-> [UseRun] {
     let mut res: [UseRun] = [];
@@ -420,7 +432,7 @@ fn useRuns(src: &Source, m: &ModuleDecl)-> [UseRun] {
     let mut last = 0us;
     let mut paths: [([[c8]])?] = [];
     for d in m.block.decls {
-        if let u: &UseDecl = d {
+        if let u: &UseDecl = d && u.name.isEof {
             if let Ok(i) = src.find(u.loc) {
                 let mut j = i;
                 while (j < src.len && !src.isTok(j, ";")) { j += 1us; }

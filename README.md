@@ -61,30 +61,31 @@ once: typed by the kind of the entity (`namespace`, `class`, `struct`, `enum`, `
 carrying the `declaration` modifier. A name resolving to nothing has none.
 
 A diagnostic carries its quick fixes: the edits ymirc proposes, preceded by the ones of the server.
-An undefined symbol is fixed by the `use` of each module declaring it publicly, among the modules of
-the workspace symbols, a `use` resolving no symbol by its removal, a local variable written to while
-immutable by its `mut`, or its `dmut` when a part of it is written to, a variable declared `mut` but
-never mutated by the removal of its decorator, a `mod` declared without a root by its `mod ::x;` and
-its `mod .x;`, the one whose file exists first, and a `__version!X` by its
-`__pragma!has_version(X)`. The `use` declarations are rewritten in their canonical form, as the
-formatting writes them.
+An undefined symbol is fixed by the `use` of each module declaring it publicly, or binding it by a
+`pub use`, among the modules of the workspace symbols, a `use` resolving no symbol by its removal, a
+local variable written to while immutable by its `mut`, or its `dmut` when a part of it is written
+to, a variable declared `mut` but never mutated by the removal of its decorator, a `mod` declared
+without a root by its `mod ::x;` and its `mod .x;`, the one whose file exists first, and a
+`__version!X` by its `__pragma!has_version(X)`. The `use` declarations are rewritten in their
+canonical form, as the formatting writes them.
 
-The workspace symbols are the top-level declarations of the modules compiled, and of the modules
-of the std and of `.deps` they use, as of their latest compilation: the packages of the workspace
-folders are compiled whole, sources and tests, once the server is idle after the initialization,
-and after a save for the ones a document they read changed in since, giving way to any message
-of the client, and a checked document replaces the declarations of its file. A query matches
-the names starting with its first character and holding the others in order.
+The workspace symbols are the top-level declarations of the modules compiled, a named `use` being
+one of the kind of what it binds, and of the modules of the std and of `.deps` they use, as of their
+latest compilation: the packages of the workspace folders are compiled whole, sources and tests,
+once the server is idle after the initialization, and after a save for the ones a document they read
+changed in since, giving way to any message of the client, and a checked document replaces the
+declarations of its file. A query matches the names starting with its first character and holding
+the others in order.
 
 A document is formatted in its canonical form: its tokens on lines of at most 120 characters,
 indented by 4 spaces, the lists that do not fit broken one element a line, aligned on their opening
 parenthesis, the chains of at least two `.` or `:.` calls that do not fit broken before each call,
 indented once, the consecutive `let`, `def`, enum fields and `match` arms aligned on their `=` or
-`=>`, and its top-level `use` declarations merged and sorted, `std` last, as yr-mode's
-`yr-optimize-imports` writes them. The tag lists of a declaration, `#[...]`, are kept as they are
-written, on their lines before its attributes, and the declarations of a `#if` branch its versions
-do not select are left as they are. A range formats the declarations it is in, and a document that
-does not parse is left as it is.
+`=>`, and the consecutive top-level `use` declarations importing a path merged and sorted, `std`
+last, a named `use` being kept where it is, as yr-mode's `yr-optimize-imports` writes them. The tag
+lists of a declaration, `#[...]`, are kept as they are written, on their lines before its
+attributes, and the declarations of a `#if` branch its versions do not select are left as they are.
+A range formats the declarations it is in, and a document that does not parse is left as it is.
 
 ## The IntelliJ plugin
 
