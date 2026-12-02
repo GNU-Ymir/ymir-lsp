@@ -1,9 +1,8 @@
 /**
  * The language server: a thread queues the messages of the client, the main one
  * answers them from the compilations of the targets of the open documents, and
- * checks the target of a changed one once no message came for `DEBOUNCE`
- * milliseconds, until the next change, the packages of the workspace being
- * compiled then for their declarations.
+ * checks the target of an opened or saved one once no message is waiting, the
+ * packages of the workspace being compiled then for their declarations.
  */
 in server;
 
@@ -27,11 +26,9 @@ use ymirc::errors;
 use ymirc::errors::{diagnostic, lsp};
 use ymirc::global::{common, state};
 
-use std::{concurrency, config, fs, time};
+use std::{concurrency, config, fs};
 
 pub def VERSION = "0.1.0";
-
-pub def DEBOUNCE = 250u64;
 
 pub def COMPILED_DOCUMENTS = 5us;
 
@@ -118,13 +115,12 @@ pub class Server {
     pub fn run(mut self)-> i32 {
         self._reader = (spawn self:.readMain())?;
         loop {
-            if (self._dirty.len == 0us && self._unindexed.len == 0us) {
-                self._received:.wait();
-            } else if (!self._received:.wait(timeout-> time::millis(DEBOUNCE))) {
+            if ((self._dirty.len != 0us || self._unindexed.len != 0us) && self._received.get() == 0) {
                 self:.checkDirty();
                 continue;
             }
 
+            self._received:.wait();
             if let Ok(msg) = self._inbox:.receive() {
                 if let Ok(code) = self:.handle(msg) break code;
             }
@@ -146,7 +142,7 @@ pub class Server {
             if let Ok(body) = self._channel:.receive() {
                 let msg = if let Ok(m) = std::config::json::parse(body)? { m } else { copy Dict() };
                 let method = msg.str("method") ?? "";
-                self:.cancelCompilation(always-> method == "textDocument/didChange" || method == "textDocument/didClose" || method == "exit");
+                self:.cancelCompilation(always-> method == "textDocument/didSave" || method == "textDocument/didClose" || method == "exit");
                 self:.post(msg);
             } else {
                 self:.post(copy config::None());
@@ -257,12 +253,16 @@ pub class Server {
                     if (changes.len != 0us) {
                         if let Ok(text) = changes[changes.len - 1us].str("text") {
                             let version = params.int("textDocument", "version") ?? 0i64;
-                            self:.change(Document(uri, version, text));
+                            self:.edit(uri, version, text);
                         }
                     }
                 }
             }
             "textDocument/didSave" => {
+                if let Ok(uri) = self.uriOf(params) {
+                    self:.save(uri, params.str("text"));
+                }
+
                 for uri, _ in self._docs {
                     self._dirty[uri] = ();
                 }
@@ -320,7 +320,9 @@ pub class Server {
         let dmut sync = copy Dict();
         sync["openClose"] = copy Bool(true);
         sync["change"] = copy Int(1i64);
-        sync["save"] = copy Dict();
+        let dmut save = copy Dict();
+        save["includeText"] = copy Bool(true);
+        sync["save"] = save;
 
         let dmut triggers = copy Array();
         triggers:.push(copy Str("."));
@@ -579,6 +581,25 @@ pub class Server {
     }
 
     /**
+     * Keep the text of the open document `uri` edited by the client, compiled once saved
+     */
+    fn edit(mut self, uri: [c8], version: i64, text: [c8]) {
+        if let Ok(d) = self._docs[uri] {
+            self._docs[uri] = Document(uri, version, text, saved-> d.saved?);
+        }
+    }
+
+    /**
+     * Make `text`, its current text if none, the saved text of the open
+     * document `uri`, the one its compilation reads
+     */
+    fn save(mut self, uri: [c8], text: ([c8])?) {
+        if let Ok(d) = self._docs[uri] {
+            self:.change(Document(uri, d.version, d.text, saved-> (text ?? d.text)?));
+        }
+    }
+
+    /**
      * Make the open document `uri`, if it is a file, the most recently used
      * of the compiled ones, the least recently used beyond `_capacity` being
      * no longer compiled: they keep the diagnostics of their latest check
@@ -735,11 +756,11 @@ pub class Server {
         let dmut texts: [[c8] => [c8]] = copy [];
         let mut published: [&Config] = [];
         for d in docs {
-            texts[d.path] = copy d.text;
+            texts[d.path] = copy d.saved;
             let dmut ofDoc = copy Array();
             for diag in diags {
                 if (diag.loc.file == d.path) {
-                    ofDoc:.push(lsp::JsonExporting::dump(fixes::withFixes(diag, d.path, d.text, p.getIndex(), self._symbols, self._folders, self._encoding)));
+                    ofDoc:.push(lsp::JsonExporting::dump(fixes::withFixes(diag, d.path, d.saved, p.getIndex(), self._symbols, self._folders, self._encoding)));
                 } else if (diag.loc.file !in paths) {
                     ofDoc:.push(self.inDocument(diag, d.path));
                 }
@@ -781,9 +802,10 @@ pub class Server {
 
     /**
      * @returns: the compilation of `unit`, of its modules `modules` only when
-     * there are some, the open documents standing in for their files, and the
-     * error it threw if any; none if it was cancelled, by any message if
-     * `background`. The declarations of its modules replace the ones read before
+     * there are some, the saved texts of the open documents standing in for
+     * their files, and the error it threw if any; none if it was cancelled, by
+     * any message if `background`. The declarations of its modules replace the
+     * ones read before
      */
     fn compile(mut self, unit: Unit, modules: [Path], background: bool)-> (&Parser, [&ErrorMsg])? {
         let dmut session = self:.sessionOf(unit);
@@ -793,7 +815,7 @@ pub class Server {
 
         let dmut overlay: [Path => [c8]] = copy [];
         for _, d in self._docs if d.path != "" {
-            overlay[Path(d.path)] = copy d.text;
+            overlay[Path(d.path)] = copy d.saved;
         }
 
         let dmut p = copy Parser::inSession(alias session, unit.root.toStr(), overlay-> overlay, index-> true);

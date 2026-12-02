@@ -36,13 +36,14 @@ default, which a file checked alone is compiled by. Its std is the `include/ymir
 directory of its `ymir1`, under the version of its `--version`, linked in the temporary directory
 under the one ymirc reads when they differ. The open documents of a target are checked together, by
 one compilation of their modules as `-fmodule` selects them: each is given the diagnostics of its
-file, and the ones of the other files at its start. Only the 5 most recently opened, edited or
+file, and the ones of the other files at its start. Only the 5 most recently opened, saved or
 queried documents are compiled, the `compiledDocuments` of the `initializationOptions`, `0` for all
 of them: the others keep the diagnostics of their latest check, and a query about one compiles it
-again. A closed document leaves the compilation of its target. A document is checked once the client
-stopped changing it for 250ms, the unsaved buffers of the client standing in for their files, and
-its warnings are reported as such, as with `gyllir build`. A save checks again the open documents
-reading a document changed since their latest check.
+again. A closed document leaves the compilation of its target. A document is checked when it is
+opened and when it is saved, as `gyllir build` would check its file, its warnings being reported as
+such: the text of an open document as it was last saved stands in for its file, and the edits not
+saved yet are compiled by none, the queries answering from the latest check until the next save. A
+save checks again the open documents reading a document changed since their latest check.
 
 A hover shows the signature of the entity under the cursor, followed by the documentation comment
 of a symbol, in Markdown when the client renders it: its paragraphs, its tags (`@params:`,
