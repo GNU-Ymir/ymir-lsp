@@ -74,7 +74,8 @@ __test a_session_answers_from_the_compilation_of_the_document {
         ~ notification("textDocument/didOpen", "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ ",\"languageId\":\"ymir\",\"version\":1,\"text\":" ~ std::config::json::dump(copy Str(text)) ~ "}}")
         ~ request(3i64, "textDocument/hover", at(doc, 10, 13))
         ~ request(4i64, "textDocument/definition", at(doc, 10, 13))
-        ~ notification("textDocument/didChange", "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ ",\"version\":2},\"contentChanges\":[{\"text\":" ~ std::config::json::dump(copy Str(fixed)) ~ "}]}")
+        ~ edited(uri, fixed)
+        ~ saved(uri)
         ~ request(5i64, "textDocument/documentSymbol", doc)
         ~ request(6i64, "workspace/unknown", "{}")
         ~ request(7i64, "shutdown", "null")
@@ -199,7 +200,11 @@ fn edited(uri: [c8], text: [c8])-> [c8] {
     notification("textDocument/didChange", "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ ",\"version\":2},\"contentChanges\":[{\"text\":" ~ std::config::json::dump(copy Str(text)) ~ "}]}")
 }
 
-__test a_change_checks_again_only_the_documents_reading_it {
+fn saved(uri: [c8])-> [c8] {
+    notification("textDocument/didSave", "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ "}}")
+}
+
+__test a_save_checks_again_only_the_documents_reading_it {
     let dir = env::currentDir().push("test_resources/server");
     let shapes = Document::ofPath(dir.push("pkg/src/shapes.yr").toStr());
     let main = Document::ofPath(dir.push("pkg/src/main.yr").toStr());
@@ -221,11 +226,16 @@ __test a_change_checks_again_only_the_documents_reading_it {
         ~ request(3i64, "textDocument/documentSymbol", docs[1])
         ~ request(4i64, "textDocument/documentSymbol", docs[2])
         ~ edited(texts[2]._0, texts[2]._1 ~ "\n")
+        ~ saved(texts[2]._0)
         ~ request(5i64, "textDocument/documentSymbol", docs[2])
         ~ request(6i64, "textDocument/documentSymbol", docs[0])
         ~ edited(texts[0]._0, texts[0]._1 ~ "\n")
+        ~ saved(texts[0]._0)
         ~ request(7i64, "textDocument/documentSymbol", docs[1])
-        ~ request(8i64, "shutdown", "null")
+        ~ edited(texts[1]._0, "mod .shapes;\n\nfn main () {\n    let y: i32 = \"oops\";\n}\n")
+        ~ request(8i64, "textDocument/hover", at(docs[1], 5, 12))
+        ~ request(9i64, "textDocument/documentSymbol", docs[1])
+        ~ request(10i64, "shutdown", "null")
         ~ notification("exit", "null");
 
     let (msgs, code) = session(input);
@@ -236,6 +246,11 @@ __test a_change_checks_again_only_the_documents_reading_it {
     assert(published(msgs, lib) == 2us);
     assert(published(msgs, shapes) == 2us);
     assert(published(msgs, main) == 2us);
+
+    // an edit not saved compiles nothing, the queries answering from the saved text
+    assert(latest(msgs, main).len == 0us);
+    assert(response(msgs, 8i64).str("result", "contents", "value") ?? "" == "shapes::one ()-> i32");
+    assert(names(response(msgs, 9i64).elements("result")) == ["main"]);
 }
 
 /**
