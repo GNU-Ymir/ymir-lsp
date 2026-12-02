@@ -1,7 +1,8 @@
 /**
  * The quick fixes the server proposes beside the ones of ymirc: the `use` of
- * a module declaring an undefined symbol, the removal of an unused one, and
- * the `mut` or `dmut` of a local variable written to.
+ * a module declaring an undefined symbol, the removal of an unused one, the
+ * `mut` or `dmut` of a local variable written to, the removal of the one of a
+ * variable never mutated, the root of a `mod`, and `__pragma!has_version`.
  */
 in fixes;
 
@@ -11,6 +12,7 @@ use ymir_lsp::server::formatting;
 use ymirc::errors::lsp;
 use ymirc::semantic::{declarator, index, validator};
 use ymirc::semantic::generator::value::variable;
+use ymirc::syntax::errors;
 
 use std::fs;
 
@@ -23,14 +25,23 @@ use std::fs;
  */
 pub fn withFixes(d: LspDiagnostic, path: [c8], text: [c8], idx: &SemanticIndex, symbols: &SymbolTable, project: [Path], encoding: PositionEncoding)-> LspDiagnostic {
     let undefined = d.code == DeclareErrorMessage::UNDEF_VAR.code;
+    let unmutated = d.code == ValidateErrorMessage::DECLARED_MUT_NOT_MUTATED.code;
+    let rootless = d.code == SyntaxErrorMessage::MOD_WITHOUT_ROOT.code;
     if (d.loc.file != path) return d;
-    if (!undefined && d.code != DeclareErrorMessage::UNUSED_USE.code && d.code != ValidateErrorMessage::IMMUTABLE_LVALUE.code) return d;
+    if (!undefined && !unmutated && !rootless && d.code != DeclareErrorMessage::UNUSED_USE.code && d.code != ValidateErrorMessage::IMMUTABLE_LVALUE.code) return d;
 
     let lines = Lines(text, encoding);
     let start = lines.offsetOf(d.loc.start.line, d.loc.start.character);
     let end = lines.offsetOf(d.loc.end.line, d.loc.end.character);
-    let fixes = if (undefined) {
-        importing(path, text, if (start <= end && end <= text.len) { text[start .. end] } else { "" }, symbols, project, lines)
+    let name = if (start <= end && end <= text.len) { text[start .. end] } else { "" };
+    let fixes = if (undefined && name == "__version") {
+        versioned(path, text, end, lines)
+    } else if (undefined) {
+        importing(path, text, name, symbols, project, lines)
+    } else if (unmutated) {
+        immutable(path, text, start, end, lines)
+    } else if (rootless) {
+        rooted(path, name, start, lines)
     } else if (d.code == DeclareErrorMessage::UNUSED_USE.code) {
         unused(path, text, start, lines)
     } else if (d.code == ValidateErrorMessage::IMMUTABLE_LVALUE.code) {
@@ -101,6 +112,63 @@ fn mutable(path: [c8], text: [c8], at: usize, idx: &SemanticIndex, lines: Lines)
     }
 
     []
+}
+
+/**
+ * @returns: the removal of the decorator `mut` or `dmut` from `start` to `end`
+ * of a variable never mutated
+ */
+fn immutable(path: [c8], text: [c8], start: usize, end: usize, lines: Lines)-> [QuickFix] {
+    let mut to = end;
+    while (to < text.len && (text[to] == ' ' || text[to] == '\t')) { to += 1us; }
+    let mut n = to;
+    while (n < text.len && isIdentifier(text[n .. n + 1us])) { n += 1us; }
+    if (start >= end || n == to) return [];
+
+    copy [QuickFix("Declare " ~ text[to .. n] ~ " immutable", edited(path, copy [format::TextEdit(start, to, "")], lines))]
+}
+
+/**
+ * @returns: the `mod ::name;` and the `mod .name;` of the module `name`
+ * declared at the offset `at` with no root, the one whose file exists first
+ */
+fn rooted(path: [c8], name: [c8], at: usize, lines: Lines)-> [QuickFix] {
+    if (!isIdentifier(name)) return [];
+
+    let file = Path(path);
+    let child = QuickFix("Write mod ::" ~ name ~ ";", edited(path, copy [format::TextEdit(at, at, "::")], lines));
+    let sibling = QuickFix("Write mod ." ~ name ~ ";", edited(path, copy [format::TextEdit(at, at, ".")], lines));
+    let childFile = file.parent().push(file.stripExtension().file()).push(name ~ ".yr");
+    if (!fs::isFile(childFile) && fs::isFile(file.parent().push(name ~ ".yr"))) return copy [sibling, child];
+
+    copy [child, sibling]
+}
+
+/**
+ * @returns: the `__pragma!has_version(X)` of the `__version!X` whose
+ * `__version` ends at the offset `at`
+ */
+fn versioned(path: [c8], text: [c8], at: usize, lines: Lines)-> [QuickFix] {
+    let mut i = at;
+    while (i < text.len && text[i] == ' ') { i += 1us; }
+    if (i >= text.len || text[i] != '!') return [];
+    i += 1us;
+    while (i < text.len && text[i] == ' ') { i += 1us; }
+
+    let paren = i < text.len && text[i] == '(';
+    if (paren) i += 1us;
+    let from = i;
+    while (i < text.len && isIdentifier(text[i .. i + 1us])) { i += 1us; }
+    let version = text[from .. i];
+    if (version.len == 0us) return [];
+    if (paren) {
+        if (i >= text.len || text[i] != ')') return [];
+        i += 1us;
+    }
+
+    let start = at - "__version".len;
+    let res = "__pragma!has_version(" ~ version ~ ")";
+    copy [QuickFix("Write " ~ res, edited(path, copy [format::TextEdit(start, i, res)], lines))]
 }
 
 /**
