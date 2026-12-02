@@ -126,6 +126,9 @@ pub class Printer {
 
     let mut _uses: [UseBlock] = [];
 
+    // Whether the expression being written is an item of a list, out of any block
+    let mut _inList: bool = false;
+
     pub self (src: &Source)
         with _src = src
         , _roles = copy [Role::NONE ; src.len]
@@ -922,6 +925,8 @@ pub class Printer {
     }
 
     fn statement(mut self, e: &Expression, pad: usize) {
+        let inList = self._inList;
+        self._inList = false;
         match e {
             v: &VarDeclExpr => self:.varDecl(v, pad);
             p: &PatternVarDeclExpr => {
@@ -934,6 +939,8 @@ pub class Printer {
             }
             _ => self:.expr(e);
         }
+
+        self._inList = inList;
     }
 
     fn varDecl(mut self, v: &VarDeclExpr, pad: usize) {
@@ -1389,19 +1396,21 @@ pub class Printer {
     /**
      * Write the chain of the links `links` from its first operand `root`: on a
      * line if it fits, broken before each of the operators `ops` otherwise,
-     * indented once
+     * indented once, or aligned on the first of them in an item of a list
      */
     fn chain(mut self, links: [&Expression], ops: [usize], root: &Expression) {
+        let aligned = self._inList;
         self:.open(DocKind::GROUP, self.start(root));
         self:.expr(root);
-        self._b:.open(DocKind::INDENT, n-> INDENT);
+        if (!aligned) self._b:.open(DocKind::INDENT, n-> INDENT);
         let mut k = ops.len;
         for j in 0us .. links.len {
             match links[links.len - 1us - j] {
                 b: &BinaryExpr => {
                     let o = self.index(b.loc);
                     if (k != 0us && ops[k - 1us] == o) {
-                        self:.sepAt(Sep::SOFT, o);
+                        if (aligned && k == ops.len) self:.open(DocKind::ALIGN, o);
+                        else self:.sepAt(Sep::SOFT, o);
                         k -= 1us;
                     }
 
@@ -1413,7 +1422,7 @@ pub class Printer {
         }
 
         self:.flushTo(self.last(links[0us]) + 1us);
-        self._b:.close();
+        self:.close();
         self:.close();
     }
 
@@ -1510,9 +1519,13 @@ pub class Printer {
             let (s, e) = bounds[k];
             self:.sepAt(Sep::NONE, s);
             self:.openHere(DocKind::CONCAT);
+            let inList = self._inList;
+            self._inList = true;
             for j in 0us .. step {
                 self:.expr(items[k * step + j], value-> value);
             }
+
+            self._inList = inList;
 
             self:.flushTo(e + 1us);
             self:.gap(e + 1us, all-> false);

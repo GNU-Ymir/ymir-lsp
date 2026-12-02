@@ -83,7 +83,7 @@ the others in order.
 A document is formatted in its canonical form: its tokens on lines of at most 120 characters,
 indented by 4 spaces, the lists that do not fit broken one element a line, aligned on their opening
 parenthesis, the chains of at least two `.` or `:.` calls that do not fit broken before each call,
-indented once, the consecutive `let`, `def`, enum fields and `match` arms aligned on their `=` or
+indented once, or in an element of a list after the first call, aligned on it, the consecutive `let`, `def`, enum fields and `match` arms aligned on their `=` or
 `=>`, and the consecutive top-level `use` declarations importing a path merged and sorted, `std`
 last, a named `use` being kept where it is, as yr-mode's `yr-optimize-imports` writes them. The tag
 lists of a declaration, `#[...]`, are kept as they are written, on their lines before its
