@@ -4,6 +4,8 @@ import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.jetbrains.plugins.textmate.TextMateFileType
 import org.jetbrains.plugins.textmate.TextMateService
+import org.jetbrains.plugins.textmate.language.syntax.lexer.TextMateElementType
+import org.jetbrains.plugins.textmate.language.syntax.lexer.TextMateHighlightingLexer
 import org.jetbrains.plugins.textmate.psi.TextMateFile
 
 class YmirTextMateTest : BasePlatformTestCase() {
@@ -26,5 +28,48 @@ class YmirTextMateTest : BasePlatformTestCase() {
         val file = myFixture.configureByText("main.yr", "fn main() {}\n")
         assertSame(TextMateFileType.INSTANCE, file.virtualFile.fileType)
         assertInstanceOf(file, TextMateFile::class.java)
+    }
+
+    /** The innermost scope of each token of `text`, by its text. */
+    private fun scopes(text: String): Map<String, String> {
+        val lexer = TextMateHighlightingLexer(TextMateService.getInstance().getLanguageDescriptorByFileName("main.yr")!!, -1)
+        lexer.start(text, 0, text.length, 0)
+        val res = LinkedHashMap<String, String>()
+        while (lexer.tokenType != null) {
+            val token = text.substring(lexer.tokenStart, lexer.tokenEnd).trim()
+            val scope = (lexer.tokenType as? TextMateElementType)?.scope?.scopeName?.toString()
+            if (token.isNotEmpty() && scope != null && token !in res) res[token] = scope
+            lexer.advance()
+        }
+
+        return res
+    }
+
+    fun testTheSyntaxAddedSinceYmirc1104IsHighlighted() {
+        val s = scopes(
+            """
+            mod ::child;
+            pub use SHOW = std::io::println;
+            pub tag route (path: [c8]) {}
+            #[route ("/f")]
+            async fetch (n: i32)-> i32 { n }
+            __mock Fetch for fetch;
+            #if (A | B) & !C
+            fn versioned () {}
+            #end
+            """.trimIndent(),
+        )
+
+        assertEquals("entity.name.namespace.ymir", s["::child"])
+        assertEquals("entity.name.namespace.ymir", s["SHOW"])
+        assertEquals("keyword.declaration.type.ymir", s["tag"])
+        assertEquals("entity.name.type.ymir", s["route"])
+        assertEquals("punctuation.definition.attribute.begin.ymir", s["#["])
+        assertEquals("entity.name.function.ymir", s["fetch"])
+        assertEquals("keyword.declaration.ymir", s["__mock"])
+        assertEquals("entity.name.type.ymir", s["Fetch"])
+        assertEquals("keyword.control.directive.ymir", s["#if"])
+        assertEquals("constant.other.version.ymir", s["A"])
+        assertEquals("keyword.operator.logical.ymir", s["|"])
     }
 }
