@@ -273,6 +273,9 @@ pub class Printer {
                     self:.flushTo(e + 1us);
                 }
             }
+            t: &TaggedDecl => self:.tagged(t, s, e, pad);
+            t: &TagDecl => self:.tag(t, e);
+            m: &MockDecl => self:.mock(m, e);
             c: &CtorDecl => self:.function(c);
             f: &FunctionDecl => self:.function(f);
             u: &UnitTestDecl => self:.unittest(u);
@@ -307,6 +310,60 @@ pub class Printer {
                 self:.flushTo(e);
                 self._preserve = false;
             }
+        }
+    }
+
+    /**
+     * Write the tag lists of `t` starting at `s` as they are written, a token
+     * each, then its declaration on its own line
+     */
+    fn tagged(mut self, t: &TaggedDecl, s: usize, e: usize, pad: usize) {
+        let mut d = s;
+        while (d <= e && isTagList(self._src.at(d))) { d += 1us; }
+        if (d == s || d > e) return;
+        self:.flushTo(d);
+        self:.sepAt(Sep::HARD, d);
+        self:.attributes(d);
+        self:.declaration(t.decl, d, e, pad);
+    }
+
+    /**
+     * Write the tag `t` ending at `e`: its template parameters, its parameters, and its body
+     */
+    fn tag(mut self, t: &TagDecl, e: usize) {
+        if (t.guard !of EmptyExpr) self:.expr(t.guard);
+        let mut open = self.index(t.name) + 1us;
+        if (self._src.isTok(open, "{")) {
+            self:.list(open, t.templates);
+            open = self._src.partners[open] + 1us;
+        }
+
+        if (self._src.isTok(open, "(")) self:.list(open, copy [p for p in t.proto.params]);
+        self:.body(t.decls, self.bodyOpen(e));
+    }
+
+    /**
+     * Write the mock `m` ending at `e`: the prototype and the body of a
+     * function mock, the members of a type mock
+     */
+    fn mock(mut self, m: &MockDecl, e: usize) {
+        self:.expr(m.target);
+        match m.kind {
+            MockKind::FUNCTION => {
+                let open = self.last(m.target) + 1us;
+                if (self._src.isTok(open, "(")) self:.list(open, copy [p for p in m.proto.params]);
+                if (m.proto.retType !of EmptyExpr) self:.expr(m.proto.retType);
+                for th in m.throwers {
+                    self:.expr(th);
+                }
+
+                if let b: &BlockExpr = m.body {
+                    self:.flushTo(self.blockOpen(b));
+                    self:.block(b);
+                }
+            }
+            MockKind::TYPE => self:.body(m.members, self.bodyOpen(e));
+            MockKind::TRANSPARENT => {}
         }
     }
 
@@ -2143,6 +2200,13 @@ fn isBangKeyword(t: [c8])-> bool {
  */
 fn isValueKeyword(t: [c8])-> bool {
     t == "self" || t == "super" || t == "true" || t == "false" || t == "null" || t == "none" || t == "_"
+}
+
+/**
+ * @returns: whether the token `t` is a list of tags, `#[...]`
+ */
+fn isTagList(t: [c8])-> bool {
+    t.len >= 2us && t[0us .. 2us] == "#["
 }
 
 fn isUse(d: &Declaration)-> bool {
