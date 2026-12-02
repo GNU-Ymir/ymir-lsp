@@ -84,6 +84,7 @@ class YmirDebugSessionTest : BasePlatformTestCase() {
             fn add(a: i32, b: i32)-> i32 {
                 let x = a * 2;
                 let name = "sum";
+                println(name);
                 x + b
             }
 
