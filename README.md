@@ -182,6 +182,11 @@ their canonical form, as the formatting of the server does, without the server, 
 ones the latest diagnostics of the session report unused (E3038). A run of declarations holding a
 comment, or one that is not a plain path, is left as it is.
 
+*Code > Generate* (Alt+Insert, Cmd+N on macOS) in a class or a record of a `.yr` file writes, without
+the server, a *Ymir Constructor* initializing the fields chosen among the ones its `let` declare,
+after the last of them, or a *Ymir Method*, private and returning nothing, of the name given, taking
+`mut self` when asked and `self` otherwise, on the empty line of the caret or at the end of the body.
+
 The build downloads the IDE of `platformVersion` (`gradle.properties`). To build against an
 installed one instead, set `platformLocalPath` to its directory, e.g. in
 `~/.gradle/gradle.properties`. Gradle needs a JDK 21 to compile the plugin, and fetches one when
