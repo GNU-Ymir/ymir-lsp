@@ -325,7 +325,7 @@ pub class Renderer {
      */
     fn fitsAfterSpace(self, d: &Doc, ind: usize, rest: [(usize, bool, &Doc)])-> bool {
         if (self._col + 1us + d.width > self._width) return false;
-        let dmut r = copy Renderer(self._width, col-> self._col + 1us);
+        let r = copy Renderer(self._width, col-> self._col + 1us);
         r.fits((ind, true, d), rest[0us .. (if (rest.len != 0us) { rest.len - 1us } else { 0us })])
     }
 

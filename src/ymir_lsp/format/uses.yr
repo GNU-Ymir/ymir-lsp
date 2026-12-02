@@ -54,7 +54,7 @@ pub fn lastSegment(u: &UseDecl)-> &Word {
  * @returns: the declarations importing `paths`
  */
 pub fn canonical(paths: [[[c8]]])-> [c8] {
-    let mut roots = keys(paths);
+    let roots = keys(paths);
     let mut ordered: [[c8]] = [];
     for r in roots if r != "std" {
         ordered ~= [r];
