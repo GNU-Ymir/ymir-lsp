@@ -63,6 +63,14 @@ the `declaration` modifier and an async function the `async` one. A name resolvi
 none. The outline of a document lists its declarations, its tags as interfaces and its mocks as what
 they mock, the declarations of a `@companion` module under its type.
 
+The completion at a position lists the names starting with the identifier it ends, as of the latest
+check of the document: the members of the value before a `.`, `run` and `poll` for an async value,
+the symbols of the module before a `::`, the slots `calls` and `returns` of a mock and the methods
+of the type it mocks, the pragmas after `__pragma!`, the versions active for the target in the
+condition of a `#if` or of `__pragma!has_version`, the tags in a tag list `#[...]` and the
+parameters of the tag in its arguments, and otherwise the locals in scope, the visible symbols and,
+once a prefix is written, the keywords.
+
 A diagnostic carries its quick fixes: the edits ymirc proposes, preceded by the ones of the server.
 An undefined symbol is fixed by the `use` of each module declaring it publicly, or binding it by a
 `pub use`, among the modules of the workspace symbols, a `use` resolving no symbol by its removal, a
