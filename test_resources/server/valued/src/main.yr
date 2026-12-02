@@ -1,0 +1,5 @@
+use std::conv;
+
+fn main () {
+    let _: i32 = cte if to!{i32}(__pragma!version_value(LEVEL)) == 3 { 1 } else { "" };
+}

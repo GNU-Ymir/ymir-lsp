@@ -13,8 +13,8 @@ gyllir test
 ```
 
 `ymirc` is the `master` branch of [bootstrap](https://github.com/GNU-Ymir/bootstrap), pinned to a
-commit by `gyllir.lock` (`gyllir update ymirc` moves it). It is built by the same `gyc`, against
-the same std, as this package.
+commit by `gyllir.lock` (`gyllir update ymirc` moves it). It is built by the `gyc` the
+`[compiler]` of this package pins, the toolchain `YMIR_VERSION` records.
 
 ```sh
 ymir-lsp                  # on stdio, how an editor starts it
@@ -22,23 +22,27 @@ ymir-lsp --listen=PORT    # waits for the client to connect on PORT
 ymir-lsp --socket=PORT    # connects to the client listening on PORT
 ```
 
-`--host=HOST` sets the address of the last two, `127.0.0.1` by default. A file is checked as
-gyllir builds it: in the package of the closest `gyllir.toml`, a file of the source directory of
-a target is a module of its root file (`main.yr`, `__lib__.yr`, or `package-root`), and a file of
-its test directory a module of its `test-root`, `__test__.yr` by default, a package declaring no
-`[targets.<name>]` being a single target of its top-level fields. It is compiled against the
-library targets of the packages of `.deps/` the target selects, and the targets of its package it
-links, with the std its `[std]` resolved there if not the one of gyc, the `-I`, `-iprefix`,
-`-nostdinc` and `-fversion=` of the `flags` of the target, and the `__test` blocks. Any other file
-is checked alone. The open documents of a target are checked together, by one compilation of
-their modules as `-fmodule` selects them: each is given the diagnostics of its file, and the ones
-of the other files at its start. Only the 5 most recently opened, edited or queried documents are
-compiled, the `compiledDocuments` of the `initializationOptions`, `0` for all of them: the others
-keep the diagnostics of their latest check, and a query about one compiles it again. A closed
-document leaves the compilation of its target. A document
-is checked once the client stopped changing it for 250ms, the unsaved buffers of the client
-standing in for their files, and its warnings are reported as such, as with `gyllir build`. A
-save checks again the open documents reading a document changed since their latest check.
+`--host=HOST` sets the address of the last two, `127.0.0.1` by default. A file is checked as gyllir
+builds it: in the package of the closest `gyllir.toml`, a file of the source directory of a target
+is a module of its root file (`main.yr`, `__lib__.yr`, or `package-root`), and a file of its test
+directory a module of its `test-root`, `__test__.yr` by default, a package declaring no
+`[targets.<name>]` being a single target of its top-level fields. It is compiled against the library
+targets of the packages of `.deps/` the target selects, and the targets of its package it links,
+with the std its `[std]` resolved there if not the one bundled with its compiler, the `-I`,
+`-iprefix`, `-nostdinc` and `-fversion=` of the `flags` of the target, and the `__test` blocks. Any
+other file is checked alone. The compiler of a package is the gyc gyllir installed in its `.deps`,
+or in the `.deps` of the package it is a dependency of, the `compiler` it names otherwise, `gyc` by
+default, which a file checked alone is compiled by. Its std is the `include/ymir/<version>` of the
+directory of its `ymir1`, under the version of its `--version`, linked in the temporary directory
+under the one ymirc reads when they differ. The open documents of a target are checked together, by
+one compilation of their modules as `-fmodule` selects them: each is given the diagnostics of its
+file, and the ones of the other files at its start. Only the 5 most recently opened, edited or
+queried documents are compiled, the `compiledDocuments` of the `initializationOptions`, `0` for all
+of them: the others keep the diagnostics of their latest check, and a query about one compiles it
+again. A closed document leaves the compilation of its target. A document is checked once the client
+stopped changing it for 250ms, the unsaved buffers of the client standing in for their files, and
+its warnings are reported as such, as with `gyllir build`. A save checks again the open documents
+reading a document changed since their latest check.
 
 A hover shows the signature of the entity under the cursor, followed by the documentation comment
 of a symbol, in Markdown when the client renders it: its paragraphs, its tags (`@params:`,
@@ -55,11 +59,14 @@ once: typed by the kind of the entity (`namespace`, `class`, `struct`, `enum`, `
 `function`, `method`, `macro`, `variable`, `parameter`, or `property` for a field), a declaration
 carrying the `declaration` modifier. A name resolving to nothing has none.
 
-A diagnostic carries its quick fixes: the edits ymirc proposes, preceded by the ones of the
-server. An undefined symbol is fixed by the `use` of each module declaring it publicly, among the
-modules of the workspace symbols, a `use` resolving no symbol by its removal, and a local variable
-written to while immutable by its `mut`, or its `dmut` when a part of it is written to. The `use`
-declarations are rewritten in their canonical form, as the formatting writes them.
+A diagnostic carries its quick fixes: the edits ymirc proposes, preceded by the ones of the server.
+An undefined symbol is fixed by the `use` of each module declaring it publicly, among the modules of
+the workspace symbols, a `use` resolving no symbol by its removal, a local variable written to while
+immutable by its `mut`, or its `dmut` when a part of it is written to, a variable declared `mut` but
+never mutated by the removal of its decorator, a `mod` declared without a root by its `mod ::x;` and
+its `mod .x;`, the one whose file exists first, and a `__version!X` by its
+`__pragma!has_version(X)`. The `use` declarations are rewritten in their canonical form, as the
+formatting writes them.
 
 The workspace symbols are the top-level declarations of the modules compiled, and of the modules
 of the std and of `.deps` they use, as of their latest compilation: the packages of the workspace

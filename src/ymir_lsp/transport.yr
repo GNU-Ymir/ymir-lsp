@@ -8,7 +8,8 @@ mod ::channel;
 mod ::fd;
 mod ::utils;
 
-use std::net::{addr, tcp};
+use std::net;
+use std::net::tcp;
 
 pub def Channel: channel::Channel;
 pub def FdTransport: fd::FdTransport;
@@ -59,7 +60,7 @@ pub mod Transport {
      * @returns: the stream of the first client connecting to the port `port` of `host`
      */
     pub fn listen(host: [c8], port: u16)-> dmut &Transport
-        throws TcpError, std::conv::errors::CastFailure
+        throws TcpError, std::conv::CastFailure
     {
         let dmut server = copy TcpListener(SockAddr(host, port), backlog-> 1u32);
         let dmut client = server:.accept();
@@ -70,7 +71,7 @@ pub mod Transport {
      * @returns: the stream connected to the client listening on the port `port` of `host`
      */
     pub fn connect(host: [c8], port: u16)-> dmut &Transport
-        throws TcpError, std::conv::errors::CastFailure
+        throws TcpError, std::conv::CastFailure
     {
         let dmut client = copy TcpStream::connect(SockAddr(host, port));
         copy FdTransport(alias client)

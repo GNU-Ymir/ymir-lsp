@@ -18,6 +18,8 @@ mod ::tokens;
 mod ::usages;
 mod ::utils;
 
+use core::{concurrency, exception};
+
 use ymir_lsp::{document, format, transport, unit};
 
 use ymirc::{parser, query, session};
@@ -25,12 +27,7 @@ use ymirc::errors;
 use ymirc::errors::{diagnostic, lsp};
 use ymirc::global::{common, state};
 
-use core::concurrency::sync::semaphore;
-use core::exception;
-use std::concurrency::mail;
-use std::config::{access, data};
-use std::fs::path;
-use std::time::dur;
+use std::{concurrency, config, fs, time};
 
 pub def VERSION = "0.1.0";
 
@@ -123,7 +120,7 @@ pub class Server {
         loop {
             if (self._dirty.len == 0us && self._unindexed.len == 0us) {
                 self._received:.wait();
-            } else if (!self._received:.wait(timeout-> dur::millis(DEBOUNCE))) {
+            } else if (!self._received:.wait(timeout-> time::millis(DEBOUNCE))) {
                 self:.checkDirty();
                 continue;
             }
@@ -152,7 +149,7 @@ pub class Server {
                 self:.cancelCompilation(always-> method == "textDocument/didChange" || method == "textDocument/didClose" || method == "exit");
                 self:.post(msg);
             } else {
-                self:.post(copy data::None());
+                self:.post(copy config::None());
                 break;
             }
         }
@@ -186,12 +183,12 @@ pub class Server {
      * @returns: the exit code of the server if it has to stop
      */
     fn handle(mut self, msg: &Config)-> (i32)? {
-        if (msg of data::None) return (if (self._shutdown) { 0 } else { 1 })?;
+        if (msg of config::None) return (if (self._shutdown) { 0 } else { 1 })?;
 
         let id = msg["id"]?;
         let method = if let Ok(m) = msg.str("method") { m } else {
             if let Ok(_) = id return none; // a response, the server sends no request
-            self:.error(copy data::None(), RpcCode::PARSE_ERROR, "the message is not a JSON-RPC one");
+            self:.error(copy config::None(), RpcCode::PARSE_ERROR, "the message is not a JSON-RPC one");
             return none;
         };
 
@@ -225,7 +222,7 @@ pub class Server {
         match method {
             "shutdown" => {
                 self._shutdown = true;
-                copy data::None()
+                copy config::None()
             }
             "textDocument/hover"          => self:.hover(params)
             "textDocument/definition"     => self:.definition(params)
@@ -372,7 +369,7 @@ pub class Server {
             return QueryExporting::dump(h, self._encoding);
         }
 
-        copy data::None()
+        copy config::None()
     }
 
     fn definition(mut self, params: &Config)-> &Config
@@ -383,7 +380,7 @@ pub class Server {
             return QueryExporting::dump(copy [d], self._encoding);
         }
 
-        copy data::None()
+        copy config::None()
     }
 
     /**
@@ -452,7 +449,7 @@ pub class Server {
             }
         }
 
-        copy data::None()
+        copy config::None()
     }
 
     fn completion(mut self, params: &Config)-> &Config
@@ -868,7 +865,8 @@ pub class Server {
             state::addIncludeDir(i.toStr());
         }
 
-        if (!unit.prefix.isEmpty()) state::setPrefix(unit.prefix.toStr());
+        let prefix = utils::corePrefix(unit);
+        if (!prefix.isEmpty()) state::setPrefix(prefix.toStr());
         if (unit.standalone) state::activateStandalone();
         s:.exit();
 

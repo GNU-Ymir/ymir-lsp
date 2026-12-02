@@ -1,0 +1,10 @@
+name = "valued"
+type = "executable"
+version = "0.1.0"
+license = "GPL-v3"
+authors = ["Emile Cadorel <ecadorel@gmail.com>"]
+description = "A package setting a version to a value"
+flags = ["-fversion=LEVEL=3"]
+
+[registry]
+local = "/nonexistent/valued"

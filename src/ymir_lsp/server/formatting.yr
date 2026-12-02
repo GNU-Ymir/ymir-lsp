@@ -3,10 +3,10 @@
  */
 in formatting;
 
-use ymirc::errors::lsp;
 use ymirc::query;
+use ymirc::errors::lsp;
 
-use std::config::data;
+use std::config;
 
 /**
  * The offsets of the lines of a text, and the positions of the protocol they are at
