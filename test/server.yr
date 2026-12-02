@@ -637,3 +637,56 @@ __test the_tags_mocks_named_uses_and_async_functions_are_typed_and_outlined {
 
     assert("marked:11" in kinds && "Twice:12" in kinds && "P:12" in kinds && "M:2" in kinds);
 }
+
+/**
+ * @returns: the parameters of a references request at the position `pos`, its declaration included
+ */
+fn withDeclaration(pos: [c8])-> [c8] {
+    pos[0us .. $ - 1us] ~ ",\"context\":{\"includeDeclaration\":true}}"
+}
+
+/**
+ * @returns: the lines of the locations `locs`
+ */
+fn lines(locs: [&Config])-> [i64] {
+    copy [l.int("range", "start", "line") ?? -1i64 for l in locs]
+}
+
+__test the_tags_mocks_async_functions_and_companion_modules_are_navigated {
+    let path = env::currentDir().push("test_resources/server/navigation.yr");
+    let uri = Document::ofPath(path.toStr());
+    let doc = "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ "}}";
+
+    let input = request(1i64, "initialize", "{\"capabilities\":{}}")
+        ~ notification("initialized", "{}")
+        ~ opened(uri, fs::readFile(path), 2i64)
+        ~ request(3i64, "textDocument/hover", at(doc, 10, 3))
+        ~ request(4i64, "textDocument/definition", at(doc, 10, 3))
+        ~ request(5i64, "textDocument/references", withDeclaration(at(doc, 8, 5)))
+        ~ request(6i64, "textDocument/definition", at(doc, 13, 18))
+        ~ request(7i64, "textDocument/references", withDeclaration(at(doc, 11, 4)))
+        ~ request(8i64, "textDocument/hover", at(doc, 34, 13))
+        ~ request(9i64, "textDocument/definition", at(doc, 35, 16))
+        ~ request(10i64, "textDocument/hover", at(doc, 3, 4))
+        ~ request(11i64, "shutdown", "null")
+        ~ notification("exit", "null");
+
+    let (msgs, code) = session(input);
+    assert(code == 0 && latest(msgs, uri).len == 0us);
+
+    // a tag site goes to its tag, whose references are its sites
+    assert(response(msgs, 3i64).str("result", "contents", "value") ?? "" == "navigation::route\n\nRoutes a function");
+    assert(lines(response(msgs, 4i64).elements("result")) == [8i64]);
+    assert(lines(response(msgs, 5i64).elements("result")) == [10i64, 8i64]);
+
+    // the target of a mock goes to the function it replaces, among whose references it is
+    assert(lines(response(msgs, 6i64).elements("result")) == [11i64]);
+    assert(13i64 in lines(response(msgs, 7i64).elements("result")));
+
+    // an async function hovers its async value, a function of a companion module goes to it
+    assert(response(msgs, 8i64).str("result", "contents", "value") ?? "" == "navigation::sq (n: i32)-> (async-> i32)\n\nSquares");
+    assert(lines(response(msgs, 9i64).elements("result")) == [29i64]);
+
+    // the documentation comment of a module
+    assert(response(msgs, 10i64).str("result", "contents", "value") ?? "" == "navigation\n\nThe module of the probe");
+}

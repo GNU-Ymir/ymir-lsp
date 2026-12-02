@@ -1,0 +1,37 @@
+/**
+ * The module of the probe
+ */
+in navigation;
+
+/**
+ * Routes a function
+ */
+tag route (path: [c8]) {}
+
+#[route ("/f")]
+fn twice (x: i32)-> i32 { x * 2 }
+
+__mock Twice for twice (x: i32)-> i32 { x }
+
+/**
+ * Squares
+ */
+async sq (n: i32)-> i32 {
+    await;
+    n * n
+}
+
+class A {
+    pub self () {}
+}
+
+@companion
+mod A {
+    pub fn make ()-> &A { copy A () }
+}
+
+fn main () {
+    let _ = twice (1);
+    let _ = sq (2);
+    let _ = A::make ();
+}
