@@ -3,8 +3,7 @@
  */
 in utils;
 
-use std::config::_;
-use std::fs::{path, sys};
+use std::{config, fs};
 
 /**
  * A target of a package, as gyllir builds it from a `[targets.<name>]` table,
@@ -112,12 +111,12 @@ pub fn wholePackage(dir: Path, cfg: &Config)-> [Unit] {
     let mut seen: [[c8]] = [];
     let mut res: [Unit] = [];
     for t in ts {
-        if (sys::isFile(t.root) && t.root.toStr() !in seen) {
+        if (fs::isFile(t.root) && t.root.toStr() !in seen) {
             seen = seen ~ [t.root.toStr()];
             res ~= [unitOf(dir, cfg, ts, t, false, Path())];
         }
 
-        if (!t.tests.isEmpty() && sys::isFile(t.tests) && t.tests.toStr() !in seen) {
+        if (!t.tests.isEmpty() && fs::isFile(t.tests) && t.tests.toStr() !in seen) {
             seen = seen ~ [t.tests.toStr()];
             res ~= [unitOf(dir, cfg, ts, t, true, Path())];
         }
@@ -184,7 +183,7 @@ fn linked(top: Path, dir: Path, cfg: &Config, ts: [Target], t: Target, seen: [[c
         for l in ts {
             if (l.name == name) {
                 res = res ~ linked(top, dir, cfg, ts, l, seen, chain ~ [name]);
-                if (sys::isFile(l.root)) res = res ~ [l.root];
+                if (fs::isFile(l.root)) res = res ~ [l.root];
             }
         }
     }
@@ -206,7 +205,7 @@ pub fn dependencies(top: Path, dir: Path, cfg: &Config, t: Target, seen: [[c8]])
             visited = visited ~ [name];
 
             let mut depDir = top.push(DEPS_DIR).push(name);
-            if (!sys::isDir(depDir)) depDir = dir.push(DEPS_DIR).push(name);
+            if (!fs::isDir(depDir)) depDir = dir.push(DEPS_DIR).push(name);
 
             if let Ok(depCfg) = Unit::config(depDir) {
                 let selected = strings(cfg.elements("dependencies", name, "targets"));
@@ -214,7 +213,7 @@ pub fn dependencies(top: Path, dir: Path, cfg: &Config, t: Target, seen: [[c8]])
                 for s in depTargets {
                     if (s.library && (selected.len == 0us || s.name in selected)) {
                         res = res ~ linked(top, depDir, depCfg, depTargets, s, visited, copy [s.name]);
-                        if (sys::isFile(s.root)) res = res ~ [s.root];
+                        if (fs::isFile(s.root)) res = res ~ [s.root];
                     }
                 }
             }

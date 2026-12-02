@@ -6,8 +6,9 @@ in unit;
 
 mod ::utils;
 
-use std::config::{_, toml};
-use std::fs::{path, sys};
+use std::fs;
+use std::config;
+use std::config::toml;
 
 pub def GYLLIR_CONFIG = "gyllir.toml";
 pub def DEPS_DIR      = ".deps";
@@ -62,7 +63,7 @@ pub record Unit {
         if (self.root.parent().isPrefix(file)) return true;
         if (!self.prefix.isEmpty() && self.prefix.parent().isPrefix(file)) return true;
         for i in self.includes {
-            if ((if (sys::isFile(i)) { i.parent() } else { i }).isPrefix(file)) return true;
+            if ((if (fs::isFile(i)) { i.parent() } else { i }).isPrefix(file)) return true;
         }
 
         false
@@ -107,8 +108,8 @@ pub mod Unit {
      */
     pub fn config(dir: Path)-> (&Config)? {
         let file = dir.push(GYLLIR_CONFIG);
-        if (!sys::isFile(file)) return none;
-        toml::parse(sys::readFile(file))?
+        if (!fs::isFile(file)) return none;
+        toml::parse(fs::readFile(file))?
     }
 
     /**
@@ -130,7 +131,7 @@ pub mod Unit {
     pub fn stdPrefix(dir: Path, cfg: &Config)-> Path {
         if let Ok(_) = cfg.at("std") {
             let prefix = dir.push(DEPS_DIR).push("std").push(".iprefix");
-            if (sys::isDir(prefix)) return prefix;
+            if (fs::isDir(prefix)) return prefix;
         }
 
         Path()
