@@ -33,9 +33,9 @@ object YmirLexer {
     val KEYWORDS = setOf(
         "alias", "assert", "async", "atomic", "await", "break", "cast", "catch", "class", "const", "continue", "copy",
         "cte", "dcopy", "def", "dg", "dmut", "else", "entity", "enum", "expand", "extern", "false", "for", "fn",
-        "future", "if", "impl", "in", "is", "lazy", "let", "loop", "macro", "match", "mod", "move", "mut", "none",
-        "null", "of", "panic", "__pragma", "record", "ref", "return", "self", "spawn", "static", "super", "template",
-        "throw", "throws", "trait", "true", "typeof", "_", "union", "__test", "unsafe", "use", "__version", "while",
+        "future", "if", "impl", "in", "is", "lazy", "let", "loop", "macro", "match", "__mock", "mod", "move", "mut",
+        "none", "null", "of", "panic", "__pragma", "record", "ref", "return", "self", "spawn", "static", "super",
+        "template", "throw", "throws", "trait", "true", "typeof", "_", "union", "__test", "unsafe", "use", "while",
         "with", "yield",
     )
 
