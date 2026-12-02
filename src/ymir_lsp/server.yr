@@ -455,11 +455,19 @@ pub class Server {
         copy config::None()
     }
 
+    /**
+     * @returns: the names that can be written at the position, in the session of
+     * the compilation of the document, whose versions it completes
+     */
     fn completion(mut self, params: &Config)-> &Config
         throws RpcError
     {
         let (doc, c, line, col) = self:.position(params);
-        QueryExporting::dump(CompletionQuery::at(c.parser.getIndex(), c.parser.getModuleSymbol(), doc.path, c.textOf(doc.path), line, col))
+        let dmut session = self:.sessionOf(c.unit);
+        session:.enter();
+        let items = CompletionQuery::at(c.parser.getIndex(), c.parser.getModuleSymbol(), doc.path, c.textOf(doc.path), line, col);
+        session:.exit();
+        QueryExporting::dump(items)
     }
 
     /**
