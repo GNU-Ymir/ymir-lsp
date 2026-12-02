@@ -124,7 +124,7 @@ pub class Printer {
 
     let mut _decls: [DeclRange] = [];
 
-    let mut _uses: (UseBlock)? = none;
+    let mut _uses: [UseBlock] = [];
 
     pub self (src: &Source)
         with _src = src
@@ -158,9 +158,9 @@ pub class Printer {
     }
 
     /**
-     * @returns: the `use` declarations rewritten, if any
+     * @returns: the blocks of `use` declarations rewritten
      */
-    pub fn uses(self)-> (UseBlock)? {
+    pub fn uses(self)-> [UseBlock] {
         self._uses
     }
 
@@ -613,7 +613,7 @@ pub class Printer {
         let text = uses::canonical(paths);
         self:.sepAt(Sep::HARD, s, blank-> s != 0us);
         self:.replace(s, j, text);
-        self._uses = UseBlock(s, j, text)?;
+        self._uses ~= [UseBlock(s, j, text)];
         true
     }
 
@@ -2209,8 +2209,13 @@ fn isTagList(t: [c8])-> bool {
     t.len >= 2us && t[0us .. 2us] == "#["
 }
 
+/**
+ * @returns: whether `d` is a `use` importing a path, a named one binding a
+ * symbol being kept where it is written
+ */
 fn isUse(d: &Declaration)-> bool {
-    d of UseDecl
+    if let u: &UseDecl = d return u.name.isEof;
+    false
 }
 
 fn hasLineBreak(text: [c8])-> bool {
