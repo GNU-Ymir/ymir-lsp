@@ -255,10 +255,12 @@ fn aliasKind(a: &UseAliasSymbol)-> SymbolKind {
 /**
  * @returns: the kind of the top-level declaration of `sym`, none if it is
  * not one: a type, a function, a global or a `def`, an alias of a type
- * being a class
+ * being a class, a tag an interface, and a mock of the kind of what it mocks
  */
 fn kindOf(sym: &Symbol)-> (SymbolKind)? {
     match sym {
+        m: &MockSymbol     => return kindOf(m.target);
+        TagSymbol()        => return SymbolKind::INTERFACE?;
         c: &ClassSymbol    => return (if (c.isStruct) { SymbolKind::STRUCT } else { SymbolKind::CLASS })?;
         f: &FunctionSymbol => return (if (f.isMethod) { none } else { SymbolKind::FUNCTION? });
         EnumSymbol()       => return SymbolKind::ENUM?;

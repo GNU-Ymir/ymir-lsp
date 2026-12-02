@@ -55,10 +55,13 @@ the packages of the workspace folders, sources and tests, compiled again first w
 they read changed since: the modules the document does not read are searched as well. The
 highlights of a symbol are its usages in the document.
 
-The semantic tokens of a document are its tokens naming an entity in its compilation, a token
-once: typed by the kind of the entity (`namespace`, `class`, `struct`, `enum`, `interface`, `type`,
-`function`, `method`, `macro`, `variable`, `parameter`, or `property` for a field), a declaration
-carrying the `declaration` modifier. A name resolving to nothing has none.
+The semantic tokens of a document are its tokens naming an entity in its compilation, a token once:
+typed by the kind of the entity (`namespace`, `class`, `struct`, `enum`, `interface`, `type`,
+`function`, `method`, `macro`, `variable`, `parameter`, `property` for a field, or `decorator` for a
+tag), a mock being typed as what it mocks and a named `use` as what it binds, a declaration carrying
+the `declaration` modifier and an async function the `async` one. A name resolving to nothing has
+none. The outline of a document lists its declarations, its tags as interfaces and its mocks as what
+they mock, the declarations of a `@companion` module under its type.
 
 A diagnostic carries its quick fixes: the edits ymirc proposes, preceded by the ones of the server.
 An undefined symbol is fixed by the `use` of each module declaring it publicly, or binding it by a

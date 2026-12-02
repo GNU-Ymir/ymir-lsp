@@ -1,0 +1,31 @@
+in entities;
+
+use P = std::io::println;
+use M = std::io;
+
+tag marked {}
+
+#[marked]
+fn twice (x: i32)-> i32 { x * 2 }
+
+__mock Twice for twice (x: i32)-> i32 { x }
+
+async sq (n: i32)-> i32 {
+    await;
+    n * n
+}
+
+class A {
+    pub self () {}
+}
+
+@companion
+mod A {
+    pub fn make ()-> &A { copy A () }
+}
+
+fn main () {
+    P (twice (1));
+    M::println (2);
+    let _ = A::make ();
+}

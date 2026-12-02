@@ -12,6 +12,7 @@ mod ::error;
 mod ::fixes;
 mod ::formatting;
 mod ::hover;
+mod ::outline;
 mod ::symbols;
 mod ::tokens;
 mod ::usages;
@@ -432,7 +433,7 @@ pub class Server {
         if let Ok(doc) = self._docs[uri] {
             self:.touch(uri);
             if let Ok(c) = self:.compiled(uri) {
-                return QueryExporting::dump(OutlineQuery::symbols(c.parser.getModuleSymbol(), doc.path), self._encoding);
+                return QueryExporting::dump(outline::symbols(c.parser.getModuleSymbol(), doc.path), self._encoding);
             }
         }
 
