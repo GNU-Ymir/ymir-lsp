@@ -865,7 +865,8 @@ pub class Server {
             state::addIncludeDir(i.toStr());
         }
 
-        if (!unit.prefix.isEmpty()) state::setPrefix(unit.prefix.toStr());
+        let prefix = utils::corePrefix(unit);
+        if (!prefix.isEmpty()) state::setPrefix(prefix.toStr());
         if (unit.standalone) state::activateStandalone();
         s:.exit();
 

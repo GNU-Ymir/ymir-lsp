@@ -3,6 +3,12 @@
  */
 in utils;
 
+use ymir_lsp::unit;
+
+use ymirc::global::common;
+
+use std::{concurrency, env, fs};
+
 /**
  * @returns: the versions gyc activates for the target the server runs on
  */
@@ -20,4 +26,78 @@ pub fn targetVersions()-> [[c8]] {
     cte if __pragma!has_version(AArch64)      { res ~= ["AArch64"]; }
     cte if __pragma!has_version(ARM)          { res ~= ["ARM"]; }
     res
+}
+
+/**
+ * @returns: the prefix ymirc reads the std of `u` from, as
+ * `include/ymir/<common::MIDGARD_VERSION>`: the one of `u`, or of its
+ * compiler, linked under this name in the temporary directory when the
+ * compiler names it after another version
+ */
+pub fn corePrefix(u: Unit)-> Path {
+    let (prefix, version) = compilerStd(u.compiler);
+    let res = if (u.prefix.isEmpty()) { prefix } else { u.prefix };
+    let std = res.push("include").push("ymir").push(version);
+    if (version == "" || !fs::isDir(std)) return Path();
+    if (version == common::MIDGARD_VERSION) return res;
+
+    let linked = Path("/tmp").push("ymir-lsp-" ~ unsafe { env::whoami() }).push(copy [if (c == '/') { '%' } else { c } for c in std.toStr()]);
+    let link = linked.push("include").push("ymir").push(common::MIDGARD_VERSION);
+    if (!fs::isDir(link)) {
+        fs::createDir(link.parent(), recursive-> true);
+        fs::symlink(std, link);
+    }
+
+    linked
+} catch {
+    _ => Path()
+}
+
+/**
+ * @returns: the prefix of the std bundled with the gyc `compiler`, the
+ * directory of its `ymir1`, and the major.minor version of this std it names
+ * its directory after, empty if it cannot be run
+ */
+pub fn compilerStd(compiler: [c8])-> (Path, [c8]) {
+    let ymir1 = Path(output(compiler, "-print-prog-name=ymir1"));
+    if (!ymir1.isAbsolute()) return (Path(), "");
+
+    let out = output(compiler, "--version");
+    let key = "Midgard version ";
+    for i in 0us .. out.len {
+        if (out.len - i >= key.len && out[i .. i + key.len] == key) {
+            let mut version: [c8] = [];
+            let mut dots = 0;
+            for c in out[i + key.len .. $] {
+                if (c == '.') dots += 1;
+                if (dots == 2 || (c != '.' && (c < '0' || c > '9'))) break;
+                version ~= [c];
+            }
+
+            return (ymir1.parent(), version);
+        }
+    }
+
+    (Path(), "")
+}
+
+/**
+ * @returns: the standard output of the gyc `compiler` run with the option
+ * `opt`, empty if it fails
+ */
+fn output(compiler: [c8], opt: [c8])-> [c8] {
+    let dmut proc = copy SubProcess(compiler, copy [opt]);
+    proc:.start();
+    if (proc:.wait() != 0) return "";
+
+    let dmut pipe = alias proc.stdout;
+    let mut out: [c8] = [];
+    while let Ok(c) = pipe:.read!c8()? {
+        out ~= [c];
+    }
+
+    if (out.len != 0us && out[$ - 1us] == '\n') return out[0us .. $ - 1us];
+    out
+} catch {
+    _ => ""
 }
