@@ -26,6 +26,7 @@ use ymirc::{parser, query, session};
 use ymirc::errors;
 use ymirc::errors::{diagnostic, lsp};
 use ymirc::global::{common, state};
+use ymirc::semantic::index;
 
 use std::{concurrency, config, fs};
 
@@ -225,6 +226,8 @@ pub class Server {
             "textDocument/definition"     => self:.definition(params)
             "textDocument/references"     => self:.references(params)
             "textDocument/documentHighlight" => self:.documentHighlight(params)
+            "textDocument/prepareRename"  => self:.prepareRename(params)
+            "textDocument/rename"         => self:.rename(params)
             "textDocument/documentSymbol" => self:.documentSymbol(params)
             "textDocument/semanticTokens/full" => self:.semanticTokens(params)
             "textDocument/completion"     => self:.completion(params)
@@ -350,6 +353,13 @@ pub class Server {
         caps["documentFormattingProvider"] = copy Bool(true);
         caps["documentRangeFormattingProvider"] = copy Bool(true);
         caps["workspaceSymbolProvider"] = copy Bool(true);
+        if (params.boolean("capabilities", "textDocument", "rename", "prepareSupport") ?? false) {
+            let dmut rename = copy Dict();
+            rename["prepareProvider"] = copy Bool(true);
+            caps["renameProvider"] = rename;
+        } else {
+            caps["renameProvider"] = copy Bool(true);
+        }
 
         let dmut info = copy Dict();
         info["name"] = copy Str("ymir-lsp");
@@ -396,21 +406,79 @@ pub class Server {
     {
         let (doc, c, line, col) = self:.position(params);
         let withDecl = params.boolean("context", "includeDeclaration") ?? true;
-        let index = c.parser.getIndex();
-        if let Ok(occ) = index.at(doc.path, line, col) {
-            let mut indexes = copy [index];
-            for dir in self._folders {
-                for u in Unit::ofPackage(dir) {
-                    if let Ok(p) = self:.indexed(u, background-> false) {
-                        indexes ~= [p.parser.getIndex()];
-                    }
-                }
-            }
-
-            return QueryExporting::dump(usages::references(occ, indexes, withDeclaration-> withDecl), self._encoding);
+        if let Ok(occ) = c.parser.getIndex().at(doc.path, line, col) {
+            return QueryExporting::dump(usages::references(occ, self:.indexes(c), withDeclaration-> withDecl), self._encoding);
         }
 
         copy Array()
+    }
+
+    /**
+     * @returns: the index of the compilation `c`, then the ones of the packages
+     * of the workspace folders
+     */
+    fn indexes(mut self, c: Compiled)-> [&SemanticIndex] {
+        let mut res = copy [c.parser.getIndex()];
+        for dir in self._folders {
+            for u in Unit::ofPackage(dir) {
+                if let Ok(p) = self:.indexed(u, background-> false) {
+                    res ~= [p.parser.getIndex()];
+                }
+            }
+        }
+
+        res
+    }
+
+    /**
+     * @returns: the range and the name of the token under the position, if the
+     * entity it names can be renamed
+     */
+    fn prepareRename(mut self, params: &Config)-> &Config
+        throws RpcError
+    {
+        let (doc, c, line, col) = self:.position(params);
+        if let Ok(occ) = c.parser.getIndex().at(doc.path, line, col) && usages::isRenamable(occ, self.renameRoots(doc)) {
+            let dmut res = copy Dict();
+            res["range"] = lsp::JsonExporting::dumpRange(Location(occ.loc, occ.loc, self._encoding));
+            res["placeholder"] = copy Str(occ.loc.str);
+            return res;
+        }
+
+        copy config::None()
+    }
+
+    /**
+     * @returns: the edits renaming the entity under the position, its tokens in
+     * the compilation of the document and in the ones of the packages of the
+     * workspace folders
+     */
+    fn rename(mut self, params: &Config)-> &Config
+        throws RpcError
+    {
+        let (doc, c, line, col) = self:.position(params);
+        let name = params.str("newName") ?? "";
+        if (!usages::isIdentifier(name)) throw copy RpcError(RpcCode::INVALID_PARAMS, "`" ~ name ~ "` is not an identifier");
+
+        if let Ok(occ) = c.parser.getIndex().at(doc.path, line, col) {
+            if (!usages::isRenamable(occ, self.renameRoots(doc))) {
+                throw copy RpcError(RpcCode::REQUEST_FAILED, "`" ~ occ.loc.str ~ "` is not declared in the workspace");
+            }
+
+            let locs = usages::references(occ, self:.indexes(c), withDeclaration-> true);
+            return usages::renamed(locs, occ.loc.str, name, self._encoding);
+        }
+
+        throw copy RpcError(RpcCode::REQUEST_FAILED, "no entity to rename here");
+    }
+
+    /**
+     * @returns: the directories an entity is declared in to be renamed from the
+     * document `doc`: the workspace folders, or its own directory without any
+     */
+    fn renameRoots(self, doc: Document)-> [Path] {
+        if (self._folders.len != 0us) return self._folders;
+        copy [Path(doc.path).parent()]
     }
 
     /**
