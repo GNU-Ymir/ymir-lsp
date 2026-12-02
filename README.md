@@ -99,19 +99,19 @@ cd intellij
 ```
 
 It runs in IntelliJ-based IDEs from 2026.1, and depends on
-[LSP4IJ](https://plugins.jetbrains.com/plugin/23257-lsp4ij), which starts `ymir-lsp` for the
-`.yr` files and maps its features onto the IDE, and on the bundled TextMate plugin, which
-highlights them with the grammar of `intellij/textmate/ymir`, `self` and `super` in a color of
-their own, set under *Settings > Editor > Color Scheme > Ymir*. The command starting the server is
-`ymir-lsp` from the PATH by default, and set under *Settings > Languages & Frameworks > Ymir*.
-It runs under a memory budget set there, 2048 MiB by default and `0` for none: in a systemd user
-scope killing it past the budget without letting it swap (`systemd-run --user --scope -p
-MemoryMax=<budget>M -p MemorySwapMax=0`), or else with the heap of its GC capped by
-`GC_MAXIMUM_HEAP_SIZE`. A server stopped on its budget is not restarted, and a notification
-offers to raise the budget or to restart it. The number of open documents the server compiles,
-5 by default, is set there as well.
-In IntelliJ IDEA, *File > New > Project… > Ymir* creates a gyllir package, an executable or a
-library, as `gyllir init` lays it out.
+[LSP4IJ](https://plugins.jetbrains.com/plugin/23257-lsp4ij), which starts `ymir-lsp` for the `.yr`
+files and maps its features onto the IDE, and on the bundled TextMate plugin, which highlights them
+with the grammar of `intellij/textmate/ymir`, the tag lists `#[...]` as attributes paired as
+brackets and the conditions of `#if` as versions, `self` and `super` in a color of their own, set
+under *Settings > Editor > Color Scheme > Ymir*. The command starting the server is `ymir-lsp` from
+the PATH by default, and set under *Settings > Languages & Frameworks > Ymir*. It runs under a
+memory budget set there, 2048 MiB by default and `0` for none: in a systemd user scope killing it
+past the budget without letting it swap
+(`systemd-run --user --scope -p MemoryMax=<budget>M -p MemorySwapMax=0`), or else with the heap of
+its GC capped by `GC_MAXIMUM_HEAP_SIZE`. A server stopped on its budget is not restarted, and a
+notification offers to raise the budget or to restart it. The number of open documents the server
+compiles, 5 by default, is set there as well. In IntelliJ IDEA, *File > New > Project… > Ymir*
+creates a gyllir package, an executable or a library, as `gyllir init` lays it out.
 
 A *Gyllir* run configuration runs `gyllir run`, `build` or `test` in a package, the locations of
 the diagnostics of gyc linked to their file. A project rooted at a package gets its configurations
