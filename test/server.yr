@@ -549,7 +549,7 @@ __test the_semantic_tokens_are_the_entities_of_the_document_its_declarations_mar
 
     let provider = response(msgs, 1i64).at("result", "capabilities", "semanticTokensProvider");
     assert(provider.boolean("full") ?? false);
-    assert(copy [t.str() ?? "" for t in provider.elements("legend", "tokenTypes")] == ["namespace", "type", "class", "enum", "interface", "struct", "parameter", "variable", "property", "function", "method", "macro", "decorator"]);
+    assert(copy [t.str() ?? "" for t in provider.elements("legend", "tokenTypes")] == ["namespace", "type", "class", "enum", "interface", "struct", "parameter", "variable", "property", "function", "method", "macro", "decorator", "enumMember"]);
     assert(copy [t.str() ?? "" for t in provider.elements("legend", "tokenModifiers")] == ["declaration", "async"]);
 
     // the module, the class, its field, constructor and method, their parameters and locals, the undefined symbol left out
@@ -711,4 +711,34 @@ __test the_completion_lists_the_locals_and_the_declarations_in_scope_and_the_mem
     let labels = |r: &Config| => copy [i.str("label") ?? "" for i in r.elements("result")];
     assert(labels(response(msgs, 3i64)) == ["p", "value", "completion", "main", "other", "Point"]);
     assert(labels(response(msgs, 4i64)) == ["x", "y"]);
+}
+
+__test the_fields_of_an_enum_are_hovered_navigated_and_typed {
+    let path = env::currentDir().push("test_resources/server/enums.yr");
+    let uri = Document::ofPath(path.toStr());
+    let doc = "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ "}}";
+
+    let input = request(1i64, "initialize", "{\"capabilities\":{}}")
+        ~ notification("initialized", "{}")
+        ~ opened(uri, fs::readFile(path), 2i64)
+        ~ request(3i64, "textDocument/hover", at(doc, 13, 19))
+        ~ request(4i64, "textDocument/definition", at(doc, 13, 19))
+        ~ request(5i64, "textDocument/references", withDeclaration(at(doc, 3, 3)))
+        ~ request(6i64, "textDocument/definition", at(doc, 15, 19))
+        ~ request(7i64, "textDocument/semanticTokens/full", doc)
+        ~ request(8i64, "shutdown", "null")
+        ~ notification("exit", "null");
+
+    let (msgs, code) = session(input);
+    assert(code == 0 && latest(msgs, uri).len == 0us);
+
+    // a field named through its enum goes to its declaration, whose references are its uses
+    assert(response(msgs, 3i64).str("result", "contents", "value") ?? "" == "RED: enums::Color");
+    assert(lines(response(msgs, 4i64).elements("result")) == [3i64]);
+    assert(lines(response(msgs, 5i64).elements("result")) == [3i64, 13i64, 16i64]);
+    assert(lines(response(msgs, 6i64).elements("result")) == [8i64]);
+
+    // a field is an enum member, its declaration marked
+    let tokens = decoded(copy [d.int() ?? -1i64 for d in response(msgs, 7i64).elements("result", "data")], fs::readFile(path));
+    assert("RED:13:1" in tokens && "FIRST:13:1" in tokens && "RED:13:0" in tokens && "GREEN:13:0" in tokens);
 }
