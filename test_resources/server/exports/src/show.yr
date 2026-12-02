@@ -1,0 +1,3 @@
+in show;
+
+pub use SHOW = std::io::println;

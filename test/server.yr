@@ -342,7 +342,9 @@ __test the_diagnostics_carry_the_quick_fixes_of_the_server {
         (Document::ofPath(dir.push("unmutated.yr").toStr()), "in unmutated;\n\nuse std::io;\n\nfn one ()-> i32 {\n    1\n}\n\nfn main () {\n    let mut x = one ();\n    println (x);\n}\n"),
         (Document::ofPath(dir.push("versioned.yr").toStr()), "in versioned;\n\nfn main () {\n    cte if __version!Linux {}\n}\n"),
         (Document::ofPath(dir.push("referenced.yr").toStr()), "in referenced;\n\nfn set (ref mut x: i32) {\n    x = 2;\n}\n\nfn main () {\n    let mut y = 1;\n    set (y);\n}\n"),
-        (Document::ofPath(dir.push("rebound.yr").toStr()), "in rebound;\n\nuse std::io;\n\nfn main () {\n    let dmut a = copy [1, 2];\n    a = copy [3];\n    println (a);\n}\n")
+        (Document::ofPath(dir.push("rebound.yr").toStr()), "in rebound;\n\nuse std::io;\n\nfn main () {\n    let dmut a = copy [1, 2];\n    a = copy [3];\n    println (a);\n}\n"),
+        (Document::ofPath(dir.push("exports/src/main.yr").toStr()), "mod .show;\n\nfn main () {\n    SHOW (1);\n}\n"),
+        (Document::ofPath(dir.push("exported.yr").toStr()), "in exported;\n\npub use SHOW = std::io::println;\n")
     ];
 
     let mut input = request(1i64, "initialize", "{\"capabilities\":{}}") ~ notification("initialized", "{}");
@@ -361,7 +363,9 @@ __test the_diagnostics_carry_the_quick_fixes_of_the_server {
         copy ["Declare x immutable"],
         copy ["Write __pragma!has_version(Linux)"],
         copy ["reference it explicitly with ref"],
-        copy ["declare it mut"]
+        copy ["declare it mut"],
+        copy ["use show"],
+        []
     ];
 
     // a variable declaring more mutability than it consumes is a warning
@@ -395,6 +399,24 @@ __test the_diagnostics_carry_the_quick_fixes_of_the_server {
     for d in docs {
         assert(published(after, d._0) != 0us && latest(after, d._0).len == 0us, d._0);
     }
+}
+
+__test a_public_named_use_is_a_declaration_of_its_module {
+    let pkg = env::currentDir().push("test_resources/server/exports");
+    let input = request(1i64, "initialize", "{\"rootUri\":" ~ std::config::json::dump(copy Str(Document::ofPath(pkg.toStr()))) ~ ",\"capabilities\":{}}")
+        ~ notification("initialized", "{}");
+
+    let then = request(2i64, "workspace/symbol", "{\"query\":\"SHOW\"}")
+        ~ request(3i64, "shutdown", "null")
+        ~ notification("exit", "null");
+
+    let (msgs, code) = session(input, then-> then);
+    assert(code == 0);
+
+    // of the kind of the function it binds
+    let syms = response(msgs, 2i64).elements("result");
+    assert(syms.len == 1us && syms[0].str("name") ?? "" == "SHOW" && syms[0].str("containerName") ?? "" == "show");
+    assert(syms[0].int("kind") ?? 0i64 == 12i64);
 }
 
 __test a_version_of_the_flags_of_a_target_has_its_value {
