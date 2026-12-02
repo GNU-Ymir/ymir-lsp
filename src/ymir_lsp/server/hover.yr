@@ -4,10 +4,10 @@
  */
 in hover;
 
-use ymirc::errors::lsp;
 use ymirc::query;
+use ymirc::errors::lsp;
 
-use std::config::data;
+use std::config;
 
 /**
  * @returns: the `Hover` of the protocol of `h`, whose entity is documented by

@@ -3,14 +3,13 @@
  */
 in symbols;
 
+use ymirc::query;
 use ymirc::errors::lsp;
 use ymirc::lexing::word;
-use ymirc::query;
 use ymirc::semantic::symbol;
 use ymirc::syntax::declaration::{block, custom, function, module};
 
-use std::config::data;
-use std::fs::path;
+use std::{config, fs};
 
 /**
  * A top-level declaration of a module

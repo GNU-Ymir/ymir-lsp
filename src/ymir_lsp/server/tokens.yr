@@ -11,7 +11,7 @@ use ymirc::semantic::{index, symbol};
 use ymirc::semantic::generator::value::variable;
 use ymirc::syntax::declaration::{block, custom, function};
 
-use std::config::data;
+use std::config;
 
 /**
  * @returns: the token types of the legend, a token sending the index of its own

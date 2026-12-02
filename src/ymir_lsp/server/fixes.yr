@@ -12,7 +12,7 @@ use ymirc::errors::lsp;
 use ymirc::semantic::{declarator, index, validator};
 use ymirc::semantic::generator::value::variable;
 
-use std::fs::path;
+use std::fs;
 
 /**
  * @params:

@@ -8,7 +8,7 @@ use ymirc::errors::lsp;
 use ymirc::lexing::word;
 use ymirc::semantic::index;
 
-use std::config::data;
+use std::config;
 
 /**
  * @returns: the tokens of the indexes `indexes` naming the entity `occ` names,
