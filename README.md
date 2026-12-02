@@ -53,7 +53,10 @@ code blocks and HTML as they are written.
 The references of a symbol are its usages in the compilation of the document, and in the ones of
 the packages of the workspace folders, sources and tests, compiled again first when a document
 they read changed since: the modules the document does not read are searched as well. The
-highlights of a symbol are its usages in the document.
+highlights of a symbol are its usages in the document. A rename writes the new name in place of the
+references of the entity, its declaration included, whose token is its name: an entity declared in
+the workspace folders, out of their `.deps`, or in the directory of the document without any, and
+not a module, is renamed to an identifier that is not a keyword.
 
 The semantic tokens of a document are its tokens naming an entity in its compilation, a token once:
 typed by the kind of the entity (`namespace`, `class`, `struct`, `enum`, `interface`, `type`,
