@@ -87,5 +87,17 @@
             <keyboard-shortcut keymap="$default" first-keystroke="alt shift T"/>
             <add-to-group group-id="GoToCodeGroup" anchor="after" relative-to-action="GotoTest"/>
         </action>
+        <action id="Ymir.GenerateConstructor"
+                class="org.gnu.ymir.intellij.generate.YmirGenerateConstructorAction"
+                text="Ymir Constructor"
+                description="Write a constructor initializing the fields of the Ymir class or record">
+            <add-to-group group-id="GenerateGroup" anchor="first"/>
+        </action>
+        <action id="Ymir.GenerateMethod"
+                class="org.gnu.ymir.intellij.generate.YmirGenerateMethodAction"
+                text="Ymir Method"
+                description="Write a private method of the Ymir class or record">
+            <add-to-group group-id="GenerateGroup" anchor="after" relative-to-action="Ymir.GenerateConstructor"/>
+        </action>
     </actions>
 </idea-plugin>
