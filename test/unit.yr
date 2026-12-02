@@ -68,6 +68,25 @@ fn targetsPackage()-> Path {
     written(files)
 }
 
+/**
+ * Pins the compiler of the package `pkg` as gyllir installs it, its std locked as bundled with it
+ */
+fn pinned(pkg: Path) {
+    let files = copy [
+        (".deps/compiler/usr/bin/gyc", "#!/bin/sh\n"),
+        ("gyllir.lock", "lock-version = 1\n\n[[package]]\nname = \"std\"\nversion = \"1.14.1\"\nbundled = true\n")
+    ];
+
+    for f in files {
+        let (name, content) = f;
+        let file = pkg.push(name);
+        if (!fs::isDir(file.parent())) fs::createDir(file.parent(), recursive-> true);
+        fs::writeFile(file, content);
+    }
+} catch {
+    _ => {}
+}
+
 fn remove(pkg: Path) {
     fs::removeDir(pkg.parent(), recursive-> true);
 } catch {
@@ -154,6 +173,22 @@ __test a_compilation_sees_its_package_its_imports_and_its_std {
 
     let lone = Unit::compiling(pkg.push("notes/x.yr"));
     assert(lone.sees(pkg.push("notes/y.yr")) && !lone.sees(pkg.push("src/main.yr")));
+    remove(pkg);
+}
+
+__test a_package_is_compiled_by_the_compiler_gyllir_pinned_and_its_bundled_std {
+    let pkg = package();
+    assert(Unit::compiling(pkg.push("src/a/b.yr")).compiler == "gyc");
+    pinned(pkg);
+
+    // the std locked as bundled is the one of the compiler, even when an older one is left in `.deps`
+    let gyc = pkg.push(".deps/compiler/usr/bin/gyc").toStr();
+    let u = Unit::compiling(pkg.push("src/a/b.yr"));
+    assert(u.compiler == gyc && u.prefix.isEmpty());
+
+    // a dependency is compiled by the compiler of the package it is in the `.deps` of
+    assert(Unit::compiling(pkg.push(".deps/dep/src/dep.yr")).compiler == gyc);
+    assert(Unit::compiling(pkg.push("notes/x.yr")).compiler == "gyc");
     remove(pkg);
 }
 
