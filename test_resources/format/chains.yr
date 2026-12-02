@@ -13,3 +13,7 @@ fn main() {
     self._b:.add(Doc::concat(copy [open, Doc::align(Doc::concat(body)), close, Doc::mk(DocKind::SOFT), self.first(e)]));
     foo(firstArgument, (copy Builder()):.add(Doc::text("first")):.add(Doc::text("second")):.add(Doc::text("third")):.finish());
 }
+
+fn summaryOf(dir: Path)-> &Config {
+    json::parse(sys::readFile(dir.push(defaults::__DOC_DIR__).push(defaults::__COVERAGE_DIR__).push(defaults::__COVERAGE_SUMMARY_FILE__)))
+}

@@ -19,3 +19,9 @@ fn main() {
     foo(firstArgument,
         (copy Builder()):.add(Doc::text("first")):.add(Doc::text("second")):.add(Doc::text("third")):.finish());
 }
+
+fn summaryOf(dir: Path)-> &Config {
+    json::parse(sys::readFile(dir.push(defaults::__DOC_DIR__)
+                                 .push(defaults::__COVERAGE_DIR__)
+                                 .push(defaults::__COVERAGE_SUMMARY_FILE__)))
+}
