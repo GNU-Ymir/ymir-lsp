@@ -8,7 +8,7 @@ use ymirc::errors::lsp;
 use std::encoding::percent;
 
 /**
- * A document open in the client, its text as edited there
+ * A document open in the client, its text as edited there, and as last saved
  */
 pub record Document {
 
@@ -21,11 +21,15 @@ pub record Document {
 
     pub let text: [c8];
 
-    pub self (uri: [c8], version: i64, text: [c8])
+    // Its text when it was opened or last saved, the one compiled
+    pub let saved: [c8];
+
+    pub self (uri: [c8], version: i64, text: [c8], saved: ([c8])? = none)
         with uri = uri
         , path = Document::toPath(uri) ?? ""
         , version = version
         , text = text
+        , saved = saved ?? text
     {}
 }
 
