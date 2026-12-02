@@ -144,7 +144,7 @@ class YmirSpacing(private val code: List<YmirToken>) {
         fun isTightKeyword(t: String): Boolean =
             t == "assert" || t == "typeof" || t == "sizeof" || t == "panic" || t == "self" || t == "super" || t == "__pragma"
 
-        fun isBangKeyword(t: String): Boolean = t == "cast" || t == "__version" || t == "__pragma" || t == "template"
+        fun isBangKeyword(t: String): Boolean = t == "cast" || t == "__pragma" || t == "template"
 
         fun isValueKeyword(t: String): Boolean =
             t == "self" || t == "super" || t == "true" || t == "false" || t == "null" || t == "none" || t == "_"

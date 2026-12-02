@@ -2192,7 +2192,7 @@ fn isTightKeyword(t: [c8])-> bool {
  * @returns: whether the keyword `t` is followed by a `!` and its argument
  */
 fn isBangKeyword(t: [c8])-> bool {
-    t == "cast" || t == "__version" || t == "__pragma" || t == "template"
+    t == "cast" || t == "__pragma" || t == "template"
 }
 
 /**

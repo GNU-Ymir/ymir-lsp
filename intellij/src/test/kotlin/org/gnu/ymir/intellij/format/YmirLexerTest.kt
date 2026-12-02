@@ -19,6 +19,10 @@ class YmirLexerTest : TestCase() {
         assertEquals(listOf(Kind.IDENTIFIER, Kind.IDENTIFIER, Kind.IDENTIFIER, Kind.IDENTIFIER), lexed("pub main exit end").map { it.first })
     }
 
+    fun testVersionIsAnIdentifierAndMockAKeyword() {
+        assertEquals(listOf(Kind.IDENTIFIER to "__version", Kind.KEYWORD to "__mock", Kind.IDENTIFIER to "tag"), lexed("__version __mock tag").filter { it.first != Kind.PUNCTUATION })
+    }
+
     fun testNumbersAndRanges() {
         assertEquals(listOf("0us", "..", "src", ".", "len", "1.5f", "x", ".", "0"), lexed("0us .. src.len 1.5f x.0").map { it.second })
     }

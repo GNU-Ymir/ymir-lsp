@@ -192,13 +192,83 @@
       ]
     },
     "attributes": {
-      "name": "entity.other.attribute-name.ymir",
-      "match": "@[A-Za-z_]\\w*"
+      "patterns": [
+        {
+          "name": "entity.other.attribute-name.ymir",
+          "match": "@[A-Za-z_]\\w*"
+        },
+        {
+          "name": "meta.attribute.tags.ymir",
+          "begin": "#\\[",
+          "end": "\\]",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.attribute.begin.ymir"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.attribute.end.ymir"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "include": "#strings"
+            },
+            {
+              "include": "#chars"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "name": "entity.other.attribute-name.ymir",
+              "match": "\\b[A-Za-z_]\\w*\\b(?!\\s*::)"
+            },
+            {
+              "include": "#paths"
+            },
+            {
+              "include": "#operators"
+            }
+          ]
+        },
+        {
+          "name": "meta.preprocessor.version.ymir",
+          "begin": "^\\s*(#(?:if|else\\s+if|else|end))\\b",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.directive.ymir"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "name": "keyword.operator.logical.ymir",
+              "match": "[|&!]"
+            },
+            {
+              "name": "punctuation.section.parens.ymir",
+              "match": "[()]"
+            },
+            {
+              "name": "constant.other.version.ymir",
+              "match": "`[^`]*`|[A-Za-z_]\\w*"
+            }
+          ]
+        }
+      ]
     },
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(fn|def|over|macro)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(fn|def|over|macro|async)\\s+([A-Za-z_]\\w*)",
           "captures": {
             "1": {
               "name": "keyword.declaration.function.ymir"
@@ -220,7 +290,49 @@
           }
         },
         {
-          "match": "\\b(mod|in)\\s+([A-Za-z_]\\w*(::[A-Za-z_]\\w*)*)\\s*;",
+          "match": "^\\s*(?:(pub|prv|prot)\\s+)?(tag)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.ymir"
+            },
+            "2": {
+              "name": "keyword.declaration.type.ymir"
+            },
+            "3": {
+              "name": "entity.name.type.ymir"
+            }
+          }
+        },
+        {
+          "match": "\\b(__mock)\\s+([A-Za-z_]\\w*)\\s+(for)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.ymir"
+            },
+            "2": {
+              "name": "entity.name.type.ymir"
+            },
+            "3": {
+              "name": "keyword.control.ymir"
+            }
+          }
+        },
+        {
+          "match": "\\b(use)\\s+([A-Za-z_]\\w*)\\s*(=)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.ymir"
+            },
+            "2": {
+              "name": "entity.name.namespace.ymir"
+            },
+            "3": {
+              "name": "keyword.operator.ymir"
+            }
+          }
+        },
+        {
+          "match": "\\b(mod|in)\\s+((?:::|\\.)?[A-Za-z_]\\w*(::[A-Za-z_]\\w*)*)\\s*;",
           "captures": {
             "1": {
               "name": "keyword.other.module.ymir"
@@ -244,7 +356,7 @@
         },
         {
           "name": "keyword.declaration.ymir",
-          "match": "\\b(fn|def|over|macro|class|record|enum|trait|union|entity|impl|mod|use|let|extern|template|throws|skips|__test|__version|__pragma|__dtor|__lib__)\\b"
+          "match": "\\b(fn|def|over|macro|class|record|enum|trait|union|entity|impl|mod|use|let|extern|template|throws|skips|__test|__mock|__pragma|__dtor|__lib__)\\b"
         },
         {
           "name": "storage.modifier.ymir",
