@@ -1,0 +1,124 @@
+/**
+ * The outline of a document: its declarations as ymirc's `OutlineQuery` lists
+ * them, its tags and its mocks with them, a `@companion` module being grouped
+ * under the type it is named after.
+ */
+in outline;
+
+use ymirc::query;
+use ymirc::semantic::symbol;
+use ymirc::syntax::declaration::{block, custom, function};
+
+/**
+ * @returns: the declarations of `file`, found in the symbol tree of `root`,
+ * in the order of the file
+ */
+pub fn symbols(root: &Symbol, file: [c8])-> [DocumentSymbol] {
+    sorted(collect(root, file))
+}
+
+/**
+ * @returns: the declarations of `file` nested in `sym`; a module of the file
+ * itself is not one, its own being, nor is an impl, its methods being the
+ * ones of its class, and the ones of a companion module are its type's
+ */
+fn collect(sym: &Symbol, file: [c8])-> [DocumentSymbol] {
+    let mut res: [DocumentSymbol] = [];
+    let mut companions: [DocumentSymbol] = [];
+    for s in sym.allLocalSymbols(protection-> Protection::PRIVATE) {
+        if let m: &ModuleSymbol = s && (m.isGlobal || m.loc.filename != file) {
+            res ~= collect(s, file);
+            continue;
+        }
+
+        if (s of ImplSymbol) {
+            res ~= collect(s, file);
+            continue;
+        }
+
+        if (s.loc.isEof || s.loc.filename != file) continue;
+        if let Ok(kind) = kindOf(s) {
+            let mut children = collect(s, file);
+            if let c: &ClassSymbol = s {
+                for f in c.fields {
+                    children ~= [DocumentSymbol(f.name.str, SymbolKind::FIELD, f.name, [])];
+                }
+            }
+
+            let d = DocumentSymbol(s.loc.str, kind, s.loc, sorted(children));
+            if let m: &ModuleSymbol = s && m.isCompanion {
+                companions ~= [d];
+            } else {
+                res ~= [d];
+            }
+        }
+    }
+
+    for c in companions {
+        res = grouped(res, c);
+    }
+
+    res
+}
+
+/**
+ * @returns: `decls`, the declarations of the companion module `c` nested in
+ * the type it is named after, `c` itself if there is none
+ */
+fn grouped(decls: [DocumentSymbol], c: DocumentSymbol)-> [DocumentSymbol] {
+    let mut res: [DocumentSymbol] = [];
+    let mut found = false;
+    for d in decls {
+        if (!found && d.name == c.name && (d.kind == SymbolKind::CLASS || d.kind == SymbolKind::STRUCT || d.kind == SymbolKind::ENUM || d.kind == SymbolKind::INTERFACE)) {
+            res ~= [DocumentSymbol(d.name, d.kind, d.loc, sorted(d.children ~ c.children))];
+            found = true;
+        } else {
+            res ~= [d];
+        }
+    }
+
+    if (!found) res ~= [c];
+    res
+}
+
+/**
+ * @returns: the kind of the declaration of `sym`, none if it declares nothing
+ * an outline lists, a tag being an interface and a mock of the kind of what
+ * it mocks
+ */
+fn kindOf(sym: &Symbol)-> (SymbolKind)? {
+    match sym {
+        m: &MockSymbol    => return kindOf(m.target);
+        TagSymbol()       => return SymbolKind::INTERFACE?;
+        ModuleSymbol()    => return SymbolKind::MODULE?;
+        c: &ClassSymbol   => return (if (c.isStruct) { SymbolKind::STRUCT } else { SymbolKind::CLASS })?;
+        f: &FunctionSymbol => return (if (f.isMethod) { SymbolKind::METHOD } else { SymbolKind::FUNCTION })?;
+        CtorSymbol()      => return SymbolKind::CONSTRUCTOR?;
+        DtorSymbol()      => return SymbolKind::METHOD?;
+        EnumSymbol()      => return SymbolKind::ENUM?;
+        TraitSymbol()     => return SymbolKind::INTERFACE?;
+        UnionSymbol()     => return SymbolKind::STRUCT?;
+        GlobalVarSymbol() => return SymbolKind::VARIABLE?;
+        DefSymbol()       => return SymbolKind::CONSTANT?;
+        MacroSymbol()     => return SymbolKind::FUNCTION?;
+        t: &TemplateSymbol => match t.decl.decl {
+            CtorDecl()     => return SymbolKind::CONSTRUCTOR?;
+            FunctionDecl() => return (if (t.isMethod) { SymbolKind::METHOD } else { SymbolKind::FUNCTION })?;
+            c: &TypeDecl   => return (if (c.isRecord || c.isEntity) { SymbolKind::STRUCT } else { SymbolKind::CLASS })?;
+            TraitDecl()    => return SymbolKind::INTERFACE?;
+            EnumDecl()     => return SymbolKind::ENUM?;
+            UnionDecl()    => return SymbolKind::STRUCT?;
+            _              => return SymbolKind::FUNCTION?;
+        }
+    }
+
+    none
+}
+
+/**
+ * @returns: `syms` in the order they are declared in the file
+ */
+fn sorted(syms: [DocumentSymbol])-> [DocumentSymbol] {
+    use std::algorithm::sorting;
+    sort(copy syms, |a, b| => a.loc.line < b.loc.line || (a.loc.line == b.loc.line && a.loc.col < b.loc.col))
+}
