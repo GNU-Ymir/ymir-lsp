@@ -2,8 +2,7 @@ in format;
 
 use ymir_lsp::format;
 
-use std::env;
-use std::fs::{errors, sys};
+use std::{env, fs};
 
 def CASES = ["alignment", "binary", "chains", "comments", "conditions", "declarations", "lists", "spacing", "strings", "uses"];
 
@@ -14,7 +13,7 @@ fn case(name: [c8])-> ([c8], [c8])
     throws FsError
 {
     let dir = env::currentDir().push("test_resources/format");
-    (sys::readFile(dir.push(name ~ ".yr")), sys::readFile(dir.push(name ~ ".fmt")))
+    (fs::readFile(dir.push(name ~ ".yr")), fs::readFile(dir.push(name ~ ".fmt")))
 }
 
 /**

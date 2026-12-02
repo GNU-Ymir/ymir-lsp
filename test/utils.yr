@@ -2,8 +2,7 @@ in utils;
 
 use ymir_lsp::transport;
 
-use std::stream;
-use std::time::dur;
+use std::{stream, time};
 
 /**
  * A transport reading `input` by chunks of at most `chunk` bytes, then `then`
@@ -31,7 +30,7 @@ pub class MemoryTransport over Transport {
 
     pub over receive(mut self, max: usize)-> [c8] {
         if (self._input.len == 0us && self._then.len != 0us) {
-            dur::sleep(dur::millis(self._pause));
+            time::sleep(time::millis(self._pause));
             self._input = self._then;
             self._then = "";
         }

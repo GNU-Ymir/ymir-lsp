@@ -4,9 +4,7 @@ use utils;
 
 use ymir_lsp::{document, server, transport};
 
-use std::env;
-use std::config::{access, data};
-use std::fs::{errors, sys};
+use std::{config, env, fs};
 
 /**
  * @returns: the messages the server sent when given `input`, then `then` once
@@ -23,7 +21,7 @@ fn session(input: [c8], then: [c8] = "")-> ([&Config], i32) {
     let mut res: [&Config] = [];
     loop {
         if let Ok(b) = r:.receive() {
-            res ~= [std::config::json::parse(b)? ?? copy data::None()];
+            res ~= [std::config::json::parse(b)? ?? copy config::None()];
         } else break;
     }
 
@@ -47,7 +45,7 @@ fn response(msgs: [&Config], id: i64)-> &Config {
         if (m.int("id") ?? -1i64 == id) return m;
     }
 
-    copy data::None()
+    copy config::None()
 }
 
 fn names(syms: [&Config])-> [[c8]] {
@@ -102,7 +100,7 @@ __test a_session_answers_from_the_compilation_of_the_document {
     assert(copy [s.str("name") ?? "" for s in syms] == ["add", "main"]);
 
     assert(response(msgs, 6i64).int("error", "code") ?? 0i64 == -32601i64);
-    if let data::None() = response(msgs, 7i64).at("result") ?? copy Dict() {} else { assert(false, "shutdown answered with a result"); }
+    if let config::None() = response(msgs, 7i64).at("result") ?? copy Dict() {} else { assert(false, "shutdown answered with a result"); }
 
     // the error of the document, and once it is fixed the warning it reports instead of throwing
     let published = diagnostics(msgs);
@@ -115,7 +113,7 @@ __test a_session_answers_from_the_compilation_of_the_document {
 __test a_hover_is_in_markdown_when_the_client_renders_it {
     let dir = env::currentDir().push("test_resources/server");
     let uri = Document::ofPath(dir.push("hover.yr").toStr());
-    let text = sys::readFile(dir.push("hover.yr"));
+    let text = fs::readFile(dir.push("hover.yr"));
     let open = notification("textDocument/didOpen", "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ ",\"languageId\":\"ymir\",\"version\":1,\"text\":" ~ std::config::json::dump(copy Str(text)) ~ "}}");
     let hover = request(2i64, "textDocument/hover", at("{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ "}}", 40, 5));
     let end = request(3i64, "shutdown", "null") ~ notification("exit", "null");
@@ -124,7 +122,7 @@ __test a_hover_is_in_markdown_when_the_client_renders_it {
     let (msgs, _) = session(request(1i64, "initialize", markdown) ~ notification("initialized", "{}") ~ open ~ hover ~ end);
     let contents = response(msgs, 2i64).at("result", "contents");
     assert(contents.str("kind") ?? "" == "markdown");
-    assert(contents.str("value") ?? "" == sys::readFile(dir.push("hover.md")));
+    assert(contents.str("value") ?? "" == fs::readFile(dir.push("hover.md")));
 
     let (plain, _) = session(request(1i64, "initialize", "{\"capabilities\":{}}") ~ notification("initialized", "{}") ~ open ~ hover ~ end);
     let value = response(plain, 2i64).str("result", "contents", "value") ?? "";
@@ -440,7 +438,7 @@ __test a_session_finds_the_usages_of_a_symbol_in_the_packages_of_the_workspace {
 
     let input = request(1i64, "initialize", "{\"rootUri\":" ~ std::config::json::dump(copy Str(Document::ofPath(pkg.toStr()))) ~ ",\"capabilities\":{}}")
         ~ notification("initialized", "{}")
-        ~ notification("textDocument/didOpen", "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(shapes)) ~ ",\"languageId\":\"ymir\",\"version\":1,\"text\":" ~ std::config::json::dump(copy Str(sys::readFile(pkg.push("src/shapes.yr")))) ~ "}}")
+        ~ notification("textDocument/didOpen", "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(shapes)) ~ ",\"languageId\":\"ymir\",\"version\":1,\"text\":" ~ std::config::json::dump(copy Str(fs::readFile(pkg.push("src/shapes.yr")))) ~ "}}")
         ~ request(2i64, "textDocument/references", square[0us .. $ - 1us] ~ ",\"context\":{\"includeDeclaration\":true}}")
         ~ request(3i64, "textDocument/references", square[0us .. $ - 1us] ~ ",\"context\":{\"includeDeclaration\":false}}")
         ~ request(4i64, "textDocument/documentHighlight", square)
@@ -478,7 +476,7 @@ __test the_semantic_tokens_are_the_entities_of_the_document_its_declarations_mar
 
     let input = request(1i64, "initialize", "{\"capabilities\":{}}")
         ~ notification("initialized", "{}")
-        ~ notification("textDocument/didOpen", "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ ",\"languageId\":\"ymir\",\"version\":1,\"text\":" ~ std::config::json::dump(copy Str(sys::readFile(path))) ~ "}}")
+        ~ notification("textDocument/didOpen", "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ ",\"languageId\":\"ymir\",\"version\":1,\"text\":" ~ std::config::json::dump(copy Str(fs::readFile(path))) ~ "}}")
         ~ request(2i64, "textDocument/semanticTokens/full", doc)
         ~ request(3i64, "shutdown", "null")
         ~ notification("exit", "null");

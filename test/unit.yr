@@ -2,7 +2,7 @@ in unit;
 
 use ymir_lsp::unit;
 
-use std::fs::{path, sys};
+use std::fs;
 
 /**
  * @returns: a package `pkg`, depending on `dep` depending on `sub`, and on the
@@ -30,12 +30,12 @@ fn package()-> Path {
  * @returns: the package of the files `files`, in a new temporary directory
  */
 fn written(files: [([c8], [c8])])-> Path {
-    let pkg = sys::tempDirectory(prefix-> "ymir-lsp-unit").push("pkg");
+    let pkg = fs::tempDirectory(prefix-> "ymir-lsp-unit").push("pkg");
     for f in files {
         let (name, content) = f;
         let file = pkg.push(name);
-        if (!sys::isDir(file.parent())) sys::createDir(file.parent(), recursive-> true);
-        sys::writeFile(file, content);
+        if (!fs::isDir(file.parent())) fs::createDir(file.parent(), recursive-> true);
+        fs::writeFile(file, content);
     }
 
     pkg
@@ -69,7 +69,7 @@ fn targetsPackage()-> Path {
 }
 
 fn remove(pkg: Path) {
-    sys::removeDir(pkg.parent(), recursive-> true);
+    fs::removeDir(pkg.parent(), recursive-> true);
 } catch {
     _ => {}
 }
