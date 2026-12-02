@@ -6,7 +6,7 @@
     <description><![CDATA[
     Support of the <a href="https://github.com/GNU-Ymir">Ymir</a> language: highlighting, indentation,
     formatting and import optimization of the <code>.yr</code> files, the diagnostics, quick fixes,
-    hover, navigation, usages, outline, completion, workspace symbols and canonical formatting of the
+    hover, navigation, usages, rename, outline, completion, workspace symbols and canonical formatting of the
     <code>ymir-lsp</code> language server, and the debugging of the gyllir packages with gdb.
     ]]></description>
 

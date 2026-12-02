@@ -1,0 +1,25 @@
+in rename;
+
+use std::io;
+
+class Point {
+    pub let x: i32;
+
+    pub self (x: i32)
+        with x = x
+    {}
+
+    pub fn get (self)-> i32 {
+        self.x
+    }
+}
+
+fn twice (lines: i32)-> i32 {
+    lines + lines
+}
+
+fn main () {
+    let lines = twice (2);
+    let p = copy Point (lines);
+    println (p.get (), p.x, twice (lines));
+}
