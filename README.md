@@ -57,8 +57,8 @@ highlights of a symbol are its usages in the document.
 
 The semantic tokens of a document are its tokens naming an entity in its compilation, a token once:
 typed by the kind of the entity (`namespace`, `class`, `struct`, `enum`, `interface`, `type`,
-`function`, `method`, `macro`, `variable`, `parameter`, `property` for a field, or `decorator` for a
-tag), a mock being typed as what it mocks and a named `use` as what it binds, a declaration carrying
+`function`, `method`, `macro`, `variable`, `parameter`, `property` for a field, `enumMember` for a
+field of an enum, or `decorator` for a tag), a mock being typed as what it mocks and a named `use` as what it binds, a declaration carrying
 the `declaration` modifier and an async function the `async` one. A name resolving to nothing has
 none. The outline of a document lists its declarations, its tags as interfaces and its mocks as what
 they mock, the declarations of a `@companion` module under its type.
