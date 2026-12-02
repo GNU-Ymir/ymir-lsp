@@ -690,3 +690,25 @@ __test the_tags_mocks_async_functions_and_companion_modules_are_navigated {
     // the documentation comment of a module
     assert(response(msgs, 10i64).str("result", "contents", "value") ?? "" == "navigation\n\nThe module of the probe");
 }
+
+__test the_completion_lists_the_locals_and_the_declarations_in_scope_and_the_members_of_a_value {
+    let path = env::currentDir().push("test_resources/server/completion.yr");
+    let uri = Document::ofPath(path.toStr());
+    let doc = "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ "}}";
+
+    let input = request(1i64, "initialize", "{\"capabilities\":{}}")
+        ~ notification("initialized", "{}")
+        ~ opened(uri, fs::readFile(path), 2i64)
+        ~ request(3i64, "textDocument/completion", at(doc, 16, 20))
+        ~ request(4i64, "textDocument/completion", at(doc, 16, 22))
+        ~ request(5i64, "shutdown", "null")
+        ~ notification("exit", "null");
+
+    let (msgs, code) = session(input);
+    assert(code == 0 && latest(msgs, uri).len == 0us);
+
+    // the locals, the closest first, then the module and its declarations; after `p.`, the fields of its record
+    let labels = |r: &Config| => copy [i.str("label") ?? "" for i in r.elements("result")];
+    assert(labels(response(msgs, 3i64)) == ["p", "value", "completion", "main", "other", "Point"]);
+    assert(labels(response(msgs, 4i64)) == ["x", "y"]);
+}
