@@ -1,7 +1,7 @@
 /**
  * The semantic tokens of a document: the tokens of its semantic index naming an
  * entity, typed by the kind of the entity, a declaration carrying the
- * `declaration` modifier.
+ * `declaration` modifier, and an async function the `async` one.
  */
 in tokens;
 
@@ -17,7 +17,7 @@ use std::config;
  * @returns: the token types of the legend, a token sending the index of its own
  */
 fn types()-> [[c8]] {
-    copy ["namespace", "type", "class", "enum", "interface", "struct", "parameter", "variable", "property", "function", "method", "macro"]
+    copy ["namespace", "type", "class", "enum", "interface", "struct", "parameter", "variable", "property", "function", "method", "macro", "decorator"]
 }
 
 /**
@@ -31,6 +31,7 @@ pub fn provider()-> &Config {
 
     let dmut tokenModifiers = copy Array();
     tokenModifiers:.push(copy Str("declaration"));
+    tokenModifiers:.push(copy Str("async"));
 
     let dmut legend = copy Dict();
     legend["tokenTypes"] = tokenTypes;
@@ -82,7 +83,8 @@ pub fn tokens(idx: &SemanticIndex, path: [c8], encoding: PositionEncoding)-> &Co
         }
 
         let column = if (loc.start.line == line) { loc.start.character - start } else { loc.start.character };
-        let modifiers = if (keyOf(o.loc) in declared) { 1i64 } else { 0i64 };
+        let mut modifiers = if (keyOf(o.loc) in declared) { 1i64 } else { 0i64 };
+        if (isAsync(o.symbol)) modifiers += 2i64;
         data:.push(copy Int(cast!i64(loc.start.line - line)));
         data:.push(copy Int(cast!i64(column)));
         data:.push(copy Int(cast!i64(loc.end.character - loc.start.character)));
@@ -104,34 +106,66 @@ pub fn tokens(idx: &SemanticIndex, path: [c8], encoding: PositionEncoding)-> &Co
  * outside of any block (`fields`) being a property
  */
 fn typeOf(occ: Occurrence, fields: [[c8] => ()])-> [c8] {
-    match occ.symbol {
-        ModuleSymbol()     => return "namespace";
-        c: &ClassSymbol    => return (if (c.isStruct) { "struct" } else { "class" });
-        f: &FunctionSymbol => return (if (f.isMethod) { "method" } else { "function" });
-        CtorSymbol()       => return "method";
-        DtorSymbol()       => return "method";
-        EnumSymbol()       => return "enum";
-        TraitSymbol()      => return "interface";
-        UnionSymbol()      => return "struct";
-        GlobalVarSymbol()  => return "variable";
-        d: &DefSymbol      => return (if (d.decl.isValue) { "variable" } else { "type" });
-        MacroSymbol()      => return "macro";
-        t: &TemplateSymbol => match t.decl.decl {
-            CtorDecl()     => return "method";
-            FunctionDecl() => return (if (t.isMethod) { "method" } else { "function" });
-            c: &TypeDecl   => return (if (c.isRecord || c.isEntity) { "struct" } else { "class" });
-            TraitDecl()    => return "interface";
-            EnumDecl()     => return "enum";
-            UnionDecl()    => return "struct";
-        }
-    }
-
+    if let Ok(t) = typeOfSymbol(occ.symbol) return t;
     match occ.decl {
         ProtoVarDeclValue() => return "parameter";
         VarDeclValue()      => return (if (keyOf(occ.declLoc()) in fields) { "property" } else { "variable" });
     }
 
     "type"
+}
+
+/**
+ * @returns: the token type of the symbol `sym`, a mock being typed as what it
+ * mocks and a named use as what it binds, none if it is not one of a declaration
+ */
+fn typeOfSymbol(sym: &Symbol)-> ([c8])? {
+    match sym {
+        a: &UseAliasSymbol => {
+            for t in a.targets {
+                if let Ok(res) = typeOfSymbol(t) return res?;
+            }
+
+            return "namespace"?;
+        }
+        m: &MockSymbol     => return typeOfSymbol(m.target);
+        TagSymbol()        => return "decorator"?;
+        ModuleSymbol()     => return "namespace"?;
+        c: &ClassSymbol    => return (if (c.isStruct) { "struct" } else { "class" })?;
+        f: &FunctionSymbol => return (if (f.isMethod) { "method" } else { "function" })?;
+        CtorSymbol()       => return "method"?;
+        DtorSymbol()       => return "method"?;
+        EnumSymbol()       => return "enum"?;
+        TraitSymbol()      => return "interface"?;
+        UnionSymbol()      => return "struct"?;
+        GlobalVarSymbol()  => return "variable"?;
+        d: &DefSymbol      => return (if (d.decl.isValue) { "variable" } else { "type" })?;
+        MacroSymbol()      => return "macro"?;
+        t: &TemplateSymbol => match t.decl.decl {
+            CtorDecl()     => return "method"?;
+            FunctionDecl() => return (if (t.isMethod) { "method" } else { "function" })?;
+            c: &TypeDecl   => return (if (c.isRecord || c.isEntity) { "struct" } else { "class" })?;
+            TraitDecl()    => return "interface"?;
+            EnumDecl()     => return "enum"?;
+            UnionDecl()    => return "struct"?;
+        }
+    }
+
+    none
+}
+
+/**
+ * @returns: whether `sym` is an async function or method
+ */
+fn isAsync(sym: &Symbol)-> bool {
+    match sym {
+        f: &FunctionSymbol => return f.decl.isAsync;
+        t: &TemplateSymbol => {
+            if let f: &FunctionDecl = t.decl.decl return f.isAsync;
+        }
+    }
+
+    false
 }
 
 /**
