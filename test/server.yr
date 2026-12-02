@@ -712,3 +712,37 @@ __test the_completion_lists_the_locals_and_the_declarations_in_scope_and_the_mem
     assert(labels(response(msgs, 3i64)) == ["p", "value", "completion", "main", "other", "Point"]);
     assert(labels(response(msgs, 4i64)) == ["x", "y"]);
 }
+
+__test the_completion_lists_the_tags_pragmas_versions_mock_slots_async_methods_and_keywords {
+    let path = env::currentDir().push("test_resources/server/language.yr");
+    let uri = Document::ofPath(path.toStr());
+    let doc = "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ "}}";
+
+    let input = request(1i64, "initialize", "{\"capabilities\":{}}")
+        ~ notification("initialized", "{}")
+        ~ opened(uri, fs::readFile(path), 2i64)
+        ~ request(3i64, "textDocument/completion", at(doc, 12, 3))
+        ~ request(4i64, "textDocument/completion", at(doc, 12, 10))
+        ~ request(5i64, "textDocument/completion", at(doc, 21, 56))
+        ~ request(6i64, "textDocument/completion", at(doc, 21, 69))
+        ~ request(7i64, "textDocument/completion", at(doc, 15, 5))
+        ~ request(8i64, "textDocument/completion", at(doc, 21, 15))
+        ~ request(9i64, "textDocument/completion", at(doc, 25, 16))
+        ~ request(10i64, "textDocument/completion", at(doc, 20, 6))
+        ~ request(11i64, "shutdown", "null")
+        ~ notification("exit", "null");
+
+    let (msgs, code) = session(input);
+    assert(code == 0 && latest(msgs, uri).len == 0us);
+
+    let labels = |r: &Config| => copy [i.str("label") ?? "" for i in r.elements("result")];
+    assert(labels(response(msgs, 3i64)) == ["route"]);
+    assert(labels(response(msgs, 4i64)) == ["path"]);
+    assert(labels(response(msgs, 5i64)) == ["has_super", "has_tag", "has_version"]);
+    assert(labels(response(msgs, 6i64)) == ["UNITTEST"]);
+    assert(labels(response(msgs, 7i64)) == ["DEBUG"]);
+    assert(labels(response(msgs, 8i64)) == ["run", "poll"]);
+    assert(labels(response(msgs, 9i64)) == ["calls", "returns"]);
+    assert(labels(response(msgs, 10i64)) == ["let"]);
+    assert(response(msgs, 10i64).int("result", 0u32, "kind") ?? 0i64 == 14i64);
+}

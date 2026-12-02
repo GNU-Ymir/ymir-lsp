@@ -1,0 +1,27 @@
+in language;
+
+tag route (path: [c8], method: [c8] = "GET") {}
+
+pub fn run (cmd: [c8])-> i32 { cast!i32 (cmd.len) }
+
+__mock Run for run (cmd: [c8])-> i32 { 0 }
+
+async sq (n: i32)-> i32 {
+    n * n
+}
+
+#[route (path-> "/")]
+fn handler ()-> i32 { 0 }
+
+#if DEBUG
+fn debug ()-> i32 { 1 }
+#end
+
+fn main () {
+    let a = sq (2);
+    let _ = (a.run (), run ("x"), handler (), __pragma!has_version (UNITTEST));
+}
+
+__test mocks {
+    let _ = Run.calls.len;
+}
