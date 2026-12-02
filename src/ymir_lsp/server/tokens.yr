@@ -8,6 +8,7 @@ in tokens;
 use ymirc::errors::lsp;
 use ymirc::lexing::word;
 use ymirc::semantic::{index, symbol};
+use ymirc::semantic::generator::type::_;
 use ymirc::semantic::generator::value::variable;
 use ymirc::syntax::declaration::{block, custom, function};
 
@@ -17,7 +18,7 @@ use std::config;
  * @returns: the token types of the legend, a token sending the index of its own
  */
 fn types()-> [[c8]] {
-    copy ["namespace", "type", "class", "enum", "interface", "struct", "parameter", "variable", "property", "function", "method", "macro", "decorator"]
+    copy ["namespace", "type", "class", "enum", "interface", "struct", "parameter", "variable", "property", "function", "method", "macro", "decorator", "enumMember"]
 }
 
 /**
@@ -103,17 +104,30 @@ pub fn tokens(idx: &SemanticIndex, path: [c8], encoding: PositionEncoding)-> &Co
 
 /**
  * @returns: the token type of the entity `occ` names, a variable declared
- * outside of any block (`fields`) being a property
+ * outside of any block (`fields`) being a property, a field of an enum an enum
+ * member
  */
 fn typeOf(occ: Occurrence, fields: [[c8] => ()])-> [c8] {
     if let Ok(t) = typeOfSymbol(occ.symbol) return t;
     match occ.decl {
         ProtoVarDeclValue() => return "parameter";
-        VarDeclValue()      => return (if (keyOf(occ.declLoc()) in fields) { "property" } else { "variable" });
+        v: &VarDeclValue    => {
+            if (isEnumField(occ.declLoc(), v)) return "enumMember";
+            return (if (keyOf(occ.declLoc()) in fields) { "property" } else { "variable" });
+        }
         _                   => {}
     }
 
     "type"
+}
+
+/**
+ * @returns: whether `v`, declared by the token `loc`, is a field of an enum
+ * rather than a variable of its type
+ */
+fn isEnumField(loc: &Word, v: &VarDeclValue)-> bool {
+    if let e: &EnumType = v.varType return keyOf(e.sym.fieldLoc(loc.str)) == keyOf(loc);
+    false
 }
 
 /**
