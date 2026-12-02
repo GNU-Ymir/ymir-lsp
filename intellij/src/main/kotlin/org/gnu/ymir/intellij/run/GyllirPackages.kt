@@ -44,8 +44,7 @@ object GyllirPackages {
      * source or test directory holding it, `a::b` for `a/b.yr`, none outside them.
      */
     fun moduleOf(file: VirtualFile, pkg: VirtualFile): String? {
-        val (root, tables) = manifest(pkg.toNioPath())
-        val dirs = (tables.values + root).flatMap { listOf(it["source-dir"] ?: "src", it["test-dir"] ?: "test") }
+        val dirs = layouts(pkg.toNioPath()).flatMap { listOf(it.sourceDir, it.testDir) }
         val dir = dirs.mapNotNull { pkg.findFileByRelativePath(it) }
             .filter { VfsUtilCore.isAncestor(it, file, true) }
             .maxByOrNull { it.path.length } ?: return null
@@ -63,6 +62,24 @@ object GyllirPackages {
             return mapOf(name to GyllirTarget(name, root, name))
         }
         return tables.mapValues { (name, entries) -> GyllirTarget(name, entries, entries["output"] ?: name) }
+    }
+
+    /**
+     * The directories and the root modules of the targets of the package `dir`,
+     * a target taking the ones of the top-level entries it does not declare.
+     */
+    fun layouts(dir: Path): List<GyllirLayout> {
+        val (root, tables) = manifest(dir)
+        return (tables.values + root).map { entries ->
+            fun entry(key: String): String? = entries[key] ?: root[key]
+            val library = entry("type") == "library"
+            GyllirLayout(
+                entry("source-dir") ?: "src",
+                entry("test-dir") ?: "test",
+                entry("package-root") ?: if (library) "__lib__" else "main",
+                entry("test-root") ?: "__test__",
+            )
+        }.distinct()
     }
 
     /** The top-level entries of the manifest of the package `dir`, and the ones of its `[targets.<name>]` tables by name. */
@@ -99,3 +116,9 @@ data class GyllirTarget(val name: String, val library: Boolean, val tests: Boole
     constructor(name: String, entries: Map<String, String>, output: String) :
         this(name, entries["type"] == "library", entries["tests"] != "false", output)
 }
+
+/**
+ * The source and test directories of a target, relative to its package, and
+ * the names of their root modules.
+ */
+data class GyllirLayout(val sourceDir: String, val testDir: String, val packageRoot: String, val testRoot: String)

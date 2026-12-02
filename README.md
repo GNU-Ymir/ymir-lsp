@@ -154,6 +154,12 @@ of the server, and *Go to Symbol* all of them, with the module declaring them. T
 and of `.deps`, which is excluded from a project rooted at a package, are listed with the
 non-project items.
 
+*Navigate > Ymir Test Module* (Alt+Shift+T) opens the test module of a module of a gyllir package,
+and the module a test module tests, as *Navigate > Test* does: `src/a/b.yr` is tested by the first
+of `test/a/b.yr`, `test/b.yr` and `test/a_test/b.yr`, `a` being the directory of the package root,
+and the root module of the sources by the one of the tests, in the directories and roots of the
+`gyllir.toml` of the package.
+
 Enter, and a closing bracket typed at the start of a line, indent the line as the formatting does,
 without the server: a block, and a list opened at the end of its line, once more than the line
 opening it, a list aligned on its first element, the value of its named element `name-> value` on
