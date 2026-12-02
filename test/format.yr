@@ -4,7 +4,7 @@ use ymir_lsp::format;
 
 use std::{env, fs};
 
-def CASES = ["alignment", "binary", "chains", "comments", "conditions", "declarations", "lists", "spacing", "strings", "uses"];
+def CASES = ["alignment", "asyncs", "binary", "chains", "comments", "conditions", "declarations", "indexes", "lists", "mocks", "modules", "spacing", "strings", "tags", "uses"];
 
 /**
  * @returns: the source of the case `name` of the resources, and its canonical form
