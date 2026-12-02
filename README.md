@@ -59,11 +59,14 @@ once: typed by the kind of the entity (`namespace`, `class`, `struct`, `enum`, `
 `function`, `method`, `macro`, `variable`, `parameter`, or `property` for a field), a declaration
 carrying the `declaration` modifier. A name resolving to nothing has none.
 
-A diagnostic carries its quick fixes: the edits ymirc proposes, preceded by the ones of the
-server. An undefined symbol is fixed by the `use` of each module declaring it publicly, among the
-modules of the workspace symbols, a `use` resolving no symbol by its removal, and a local variable
-written to while immutable by its `mut`, or its `dmut` when a part of it is written to. The `use`
-declarations are rewritten in their canonical form, as the formatting writes them.
+A diagnostic carries its quick fixes: the edits ymirc proposes, preceded by the ones of the server.
+An undefined symbol is fixed by the `use` of each module declaring it publicly, among the modules of
+the workspace symbols, a `use` resolving no symbol by its removal, a local variable written to while
+immutable by its `mut`, or its `dmut` when a part of it is written to, a variable declared `mut` but
+never mutated by the removal of its decorator, a `mod` declared without a root by its `mod ::x;` and
+its `mod .x;`, the one whose file exists first, and a `__version!X` by its
+`__pragma!has_version(X)`. The `use` declarations are rewritten in their canonical form, as the
+formatting writes them.
 
 The workspace symbols are the top-level declarations of the modules compiled, and of the modules
 of the std and of `.deps` they use, as of their latest compilation: the packages of the workspace
