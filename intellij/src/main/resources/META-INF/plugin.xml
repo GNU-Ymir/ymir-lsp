@@ -38,6 +38,7 @@
         <gotoSymbolContributor implementation="org.gnu.ymir.intellij.symbol.YmirGotoSymbolContributor"/>
         <targetElementEvaluator language="" order="first"
                                 implementationClass="org.gnu.ymir.intellij.navigation.YmirTargetElementEvaluator"/>
+        <testFinder implementation="org.gnu.ymir.intellij.navigation.YmirTestFinder"/>
 
         <lineIndentProvider implementation="org.gnu.ymir.intellij.format.YmirLineIndentProvider" order="first"/>
         <typedHandler implementation="org.gnu.ymir.intellij.format.YmirTypedHandler" order="first"/>
@@ -78,6 +79,13 @@
                 text="Reformat Ymir Code with ymir-lsp"
                 description="Rewrite the Ymir file, or the declarations of its selection, in the canonical form of the language server">
             <add-to-group group-id="CodeFormatGroup" anchor="after" relative-to-action="Ymir.ReformatCode"/>
+        </action>
+        <action id="Ymir.GotoTestModule"
+                class="org.gnu.ymir.intellij.navigation.YmirGotoTestModuleAction"
+                text="Ymir Test Module"
+                description="Open the test module of the Ymir module, or the module the test module tests">
+            <keyboard-shortcut keymap="$default" first-keystroke="alt shift T"/>
+            <add-to-group group-id="GoToCodeGroup" anchor="after" relative-to-action="GotoTest"/>
         </action>
     </actions>
 </idea-plugin>
