@@ -1,0 +1,131 @@
+/**
+ * The configuration of a package, and the one whose compiler and dependencies it is built with.
+ */
+in package;
+
+use std::{config, fs};
+use std::config::toml;
+
+/**
+ * @returns: the configuration of the package `dir`, its `gyllir.toml.override`
+ * laid over its `gyllir.toml`, none if it has no readable one
+ */
+pub fn read(dir: Path)-> (&Config)? {
+    if let Ok(cfg) = parsed(dir.push(GYLLIR_CONFIG)) {
+        if let Ok(o) = parsed(dir.push(GYLLIR_OVERRIDE)) return overlay(cfg, o, top-> true)?;
+        return cfg?;
+    }
+
+    none
+}
+
+fn parsed(file: Path)-> (&Config)? {
+    if (!fs::isFile(file)) return none;
+    toml::parse(fs::readFile(file))?
+}
+
+/**
+ * @returns: `over` laid over `cfg`: the tables merged key by key, but the urls and
+ * the `[compiler]` table, any other value replaced
+ */
+fn overlay(cfg: &Config, over: &Config, top: bool)-> &Config {
+    if let c: &Dict = cfg {
+        if let o: &Dict = over {
+            let dmut res = copy Dict();
+            for k, v in c[] {
+                res[k] = v;
+            }
+
+            for k, v in o[] {
+                let isWhole = k == "url" || (top && (k == "registry" || k == "compiler"));
+                if let Ok(prev) = c[k]? && !isWhole {
+                    res[k] = overlay(prev, v, top-> false);
+                } else {
+                    res[k] = v;
+                }
+            }
+
+            return res;
+        }
+    }
+
+    over
+}
+
+/**
+ * @returns: the package whose `.deps` holds the dependencies of the package
+ * `dir`: the one declaring it as a path target, itself if there is none
+ */
+pub fn homeOf(dir: Path)-> Path {
+    let mut parent = dir.parent();
+    while (!parent.isEmpty()) {
+        if let Ok(cfg) = read(parent) {
+            for name in pathTargets(cfg) {
+                if (pathOf(parent, cfg, name).toStr() == dir.toStr()) return homeOf(parent);
+            }
+
+            break;
+        }
+
+        parent = parent.parent();
+    }
+
+    dir
+}
+
+/**
+ * @returns: the names of the targets of `cfg` that are the packages of other directories
+ */
+pub fn pathTargets(cfg: &Config)-> [[c8]] {
+    let mut res: [[c8]] = [];
+    if let Ok(d: &Dict) = cfg["targets"]? {
+        for name in d.sortedKeys() {
+            if let Ok(_) = cfg.str("targets", name, "path") res ~= [name];
+        }
+    }
+
+    res
+}
+
+/**
+ * @returns: the directory of the path target `name` of the package `dir` configured by `cfg`
+ */
+pub fn pathOf(dir: Path, cfg: &Config, name: [c8])-> Path {
+    utils::resolve(dir, cfg.str("targets", name, "path") ?? "")
+}
+
+/**
+ * @returns: the compiler the package `dir` is built by, the one of the package
+ * it is a dependency or a path target of: the binary its `[compiler]` names, or
+ * the release gyllir installed in its `.deps`, brokkr by default
+ */
+pub fn compilerOf(dir: Path)-> [c8] {
+    let mut top = homeOf(dir);
+    while (top.parent().file() == DEPS_DIR) {
+        top = homeOf(top.parent().parent());
+    }
+
+    if let Ok(cfg) = read(top) {
+        if let Ok(bin) = cfg.str("compiler", "bin") return bin;
+        if let Ok(version) = cfg.str("compiler", "version") {
+            let name = cfg.str("compiler", "name") ?? (if (isBeforeBrokkr(version)) { GYC } else { COMPILER });
+            let installed = top.push(DEPS_DIR).push("compiler").push("usr").push("bin").push(name);
+            return if (fs::isFile(installed)) { installed.toStr() } else { name };
+        }
+    }
+
+    COMPILER
+}
+
+/**
+ * @returns: whether `version` is older than 1.18, the first release of brokkr
+ */
+fn isBeforeBrokkr(version: [c8])-> bool {
+    let mut parts: [u32] = copy [0u32];
+    for c in version {
+        if (c == '.') parts ~= [0u32];
+        else if (c >= '0' && c <= '9') parts = parts[0us .. $ - 1us] ~ [parts[$ - 1us] * 10u32 + cast!u32(cast!u8(c) - 48u8)];
+    }
+
+    parts[0us] < 1u32 || (parts[0us] == 1u32 && parts.len > 1us && parts[1us] < 18u32)
+}

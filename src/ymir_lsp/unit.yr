@@ -4,16 +4,16 @@
  */
 in unit;
 
+mod ::package;
 mod ::utils;
 
-use std::fs;
-use std::config;
-use std::config::toml;
+use std::{config, fs};
 
-pub def GYLLIR_CONFIG = "gyllir.toml";
-pub def GYLLIR_LOCK   = "gyllir.lock";
-pub def DEPS_DIR      = ".deps";
-pub def COMPILER      = "gyc";
+pub def GYLLIR_CONFIG   = "gyllir.toml";
+pub def GYLLIR_OVERRIDE = "gyllir.toml.override";
+pub def DEPS_DIR        = ".deps";
+pub def COMPILER        = "brokkr";
+pub def GYC             = "gyc";
 
 /**
  * The compilation a source file is checked by
@@ -30,20 +30,22 @@ pub record Unit {
     // The root files of the packages it imports, and the directories of its `-I`
     pub let includes: [Path];
 
-    // The versions its package activates
+    // The versions its package activates, `NAME` or `NAME=VALUE`
     pub let versions: [[c8]];
 
-    // The prefix of the std it is compiled against, as `-iprefix`; empty for
-    // the one of the compiler
+    // The prefix of the std its `-iprefix` sets, empty for the one of the compiler
     pub let prefix: Path;
 
     // Whether its package provides the core library, as `-nostdinc`
     pub let standalone: bool;
 
-    // The gyc it is compiled by
+    // The compiler it is compiled by
     pub let compiler: [c8];
 
-    pub self (root: Path, module: Path = Path(), includes: [Path] = [], versions: [[c8]] = [], prefix: Path = Path(), standalone: bool = false, compiler: [c8] = COMPILER)
+    // The triple it is compiled for, empty for the host
+    pub let triple: [c8];
+
+    pub self (root: Path, module: Path = Path(), includes: [Path] = [], versions: [[c8]] = [], prefix: Path = Path(), standalone: bool = false, compiler: [c8] = COMPILER, triple: [c8] = "")
         with root = root
         , module = module
         , includes = includes
@@ -51,6 +53,7 @@ pub record Unit {
         , prefix = prefix
         , standalone = standalone
         , compiler = compiler
+        , triple = triple
     {}
 
     /**
@@ -113,9 +116,7 @@ pub mod Unit {
      * @returns: the configuration of the package `dir`, none if it has no readable one
      */
     pub fn config(dir: Path)-> (&Config)? {
-        let file = dir.push(GYLLIR_CONFIG);
-        if (!fs::isFile(file)) return none;
-        toml::parse(fs::readFile(file))?
+        package::read(dir)
     }
 
     /**
@@ -128,52 +129,5 @@ pub mod Unit {
         }
 
         src.push(if (cfg.str("type") ?? "" == "library") { "__lib__.yr" } else { "main.yr" })
-    }
-
-    /**
-     * @returns: the prefix of the std the `[std]` of the package `dir` resolved
-     * in its `.deps`, empty when it is the one of the compiler, as `gyllir.lock`
-     * says it is bundled with it
-     */
-    pub fn stdPrefix(dir: Path, cfg: &Config)-> Path {
-        if let Ok(_) = cfg.at("std") {
-            let prefix = dir.push(DEPS_DIR).push("std").push(".iprefix");
-            if (fs::isDir(prefix) && !Unit::bundledStd(dir)) return prefix;
-        }
-
-        Path()
-    }
-
-    /**
-     * @returns: whether the `gyllir.lock` of the package `dir` locks the std
-     * bundled with its compiler
-     */
-    pub fn bundledStd(dir: Path)-> bool {
-        let file = dir.push(GYLLIR_LOCK);
-        if (!fs::isFile(file)) return false;
-        if let Ok(lock) = toml::parse(fs::readFile(file))? {
-            for p in lock.elements("package") {
-                if (p.str("name") ?? "" == "std") return p.boolean("bundled") ?? false;
-            }
-        }
-
-        false
-    }
-
-    /**
-     * @returns: the gyc the package `dir` configured by `cfg` is built by: the
-     * release gyllir installed in its `.deps`, or in the `.deps` of the package
-     * it is a dependency of, the one its `compiler` names otherwise
-     */
-    pub fn compilerOf(dir: Path, cfg: &Config)-> [c8] {
-        let mut d = dir;
-        loop {
-            let gyc = d.push(DEPS_DIR).push("compiler").push("usr").push("bin").push(COMPILER);
-            if (fs::isFile(gyc)) return gyc.toStr();
-            if (d.parent().file() != DEPS_DIR) break;
-            d = d.parent().parent();
-        }
-
-        cfg.str("compiler") ?? COMPILER
     }
 }
