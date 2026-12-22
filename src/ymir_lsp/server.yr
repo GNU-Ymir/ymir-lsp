@@ -26,7 +26,10 @@ use ymirc::{parser, query, session};
 use ymirc::errors;
 use ymirc::errors::{diagnostic, lsp};
 use ymirc::global::{common, state};
+use ymirc::lexing::word;
 use ymirc::semantic::index;
+
+use etc::runtime::gc;
 
 use std::{concurrency, config, fs};
 
@@ -34,11 +37,15 @@ pub def VERSION = "0.1.0";
 
 pub def COMPILED_DOCUMENTS = 5us;
 
+// The cycles after which the collector gives back the memory it no longer uses
+def RELEASE_CYCLES = 3;
+
 pub def Compiled: compiled::Compiled;
 pub def RpcCode: code::RpcCode;
 pub def Lines: formatting::Lines;
 pub def RpcError: error::RpcError;
 pub def SymbolTable: symbols::SymbolTable;
+pub def Usages: usages::Usages;
 
 @final
 pub class Server {
@@ -66,7 +73,7 @@ pub class Server {
     // The documents whose diagnostics are to be published again
     let dmut _dirty: [[c8] => ()] = copy [];
 
-    // The sessions of the targets, by `Unit::key`, shared by their open documents and their index
+    // The sessions of the targets, by `Unit::key`, shared by their open documents
     let dmut _sessions: [[c8] => &Session] = copy [];
 
     // The declarations of the modules compiled
@@ -79,8 +86,11 @@ pub class Server {
     // to be read again, by `Unit::key`
     let dmut _unindexed: [[c8] => Unit] = copy [];
 
-    // The latest compilation of the packages of the folders, by `Unit::key`
-    let dmut _indexed: [[c8] => Compiled] = copy [];
+    // Whether the memory of the compilations of the index was given back
+    let mut _released: bool = true;
+
+    // The change the declarations of the packages of the folders were read after, by `Unit::key`
+    let dmut _indexed: [[c8] => u64] = copy [];
 
     // The session of the compilation in progress, cancelled by a change
     let dmut _compiling: (&Session)? = none;
@@ -121,6 +131,8 @@ pub class Server {
                 self:.checkDirty();
                 continue;
             }
+
+            if (!self._released) self:.releaseMemory();
 
             self._received:.wait();
             if let Ok(msg) = self._inbox:.receive() {
@@ -278,9 +290,9 @@ pub class Server {
                     self:.close(uri);
                 }
             }
+            _ => {}
         }
     }
-            _ => {}
 
     /*!
      * ====================================================================================================
@@ -408,27 +420,33 @@ pub class Server {
         let (doc, c, line, col) = self:.position(params);
         let withDecl = params.boolean("context", "includeDeclaration") ?? true;
         if let Ok(occ) = c.parser.getIndex().at(doc.path, line, col) {
-            return QueryExporting::dump(usages::references(occ, self:.indexes(c), withDeclaration-> withDecl), self._encoding);
+            return QueryExporting::dump(self:.usagesOf(occ, c, withDeclaration-> withDecl), self._encoding);
         }
 
         copy Array()
     }
 
     /**
-     * @returns: the index of the compilation `c`, then the ones of the packages
-     * of the workspace folders
+     * @returns: the tokens naming the entity `occ` in the compilation `c`, then
+     * in the packages of the workspace folders that can see it, compiled
+     * one after the other, none of them being kept
      */
-    fn indexes(mut self, c: Compiled)-> [&SemanticIndex] {
-        let mut res = copy [c.parser.getIndex()];
+    fn usagesOf(mut self, occ: Occurrence, c: Compiled, withDeclaration: bool)-> [&Word] {
+        let decl = Path(occ.declLoc().filename);
+        let isOwn = symbols::isInProject(decl.toStr(), self._folders);
+        let dmut res = copy Usages(occ, withDeclaration);
+        res:.add(c.parser.getIndex());
         for dir in self._folders {
-            for u in Unit::ofPackage(dir) {
+            for u in Unit::ofPackage(dir) if !isOwn || u.sees(decl) {
                 if let Ok(p) = self:.indexed(u, background-> false) {
-                    res ~= [p.parser.getIndex()];
+                    res:.add(p.getIndex());
                 }
+
+                self:.trim(u.key());
             }
         }
 
-        res
+        res.tokens()
     }
 
     /**
@@ -466,7 +484,7 @@ pub class Server {
                 throw copy RpcError(RpcCode::REQUEST_FAILED, "`" ~ occ.loc.str ~ "` is not declared in the workspace");
             }
 
-            let locs = usages::references(occ, self:.indexes(c), withDeclaration-> true);
+            let locs = self:.usagesOf(occ, c, withDeclaration-> true);
             return usages::renamed(locs, occ.loc.str, name, self._encoding);
         }
 
@@ -727,15 +745,20 @@ pub class Server {
     }
 
     /**
-     * Drop the compilation of the target `key`, and from its session the
-     * modules of the documents no longer compiled: the session itself once
-     * none of its documents is compiled and the workspace does not index it
+     * Drop the compilation of the target `key`, and what its session keeps for it
      */
     fn release(mut self, key: [c8]) {
         self._compiled:.remove(key);
+        self:.trim(key);
+    }
+
+    /**
+     * Drop from the session of the target `key` the modules of no compiled
+     * document, and the session itself without any
+     */
+    fn trim(mut self, key: [c8]) {
         let (docs, modules) = self.opened(key);
-        let indexed = (key in self._indexed) || (key in self._unindexed);
-        if (docs.len == 0us && !indexed) {
+        if (docs.len == 0us) {
             self._sessions:.remove(key);
         } else if let Ok(dmut s) = alias self._sessions[key] {
             s:.enter();
@@ -776,7 +799,21 @@ pub class Server {
             if (self._received.get() > 0) return;
             if let Ok(u) = self._unindexed[key] {
                 self:.indexed(u, background-> true);
+                self:.trim(key);
+                self._released = false;
             }
+        }
+    }
+
+    /**
+     * Collect the compilations of the index, and give the memory they used back
+     * to the system, unless a message is waiting
+     */
+    fn releaseMemory(mut self) {
+        self._released = true;
+        for _ in 0 .. RELEASE_CYCLES {
+            if (self._received.get() > 0) return;
+            _yrt_gc_collect();
         }
     }
 
@@ -788,7 +825,7 @@ pub class Server {
         for dir in self._folders {
             for u in Unit::ofPackage(dir) {
                 let key = u.key();
-                if let Ok(c) = self._indexed[key] && (!self.changedSince(u, c.generation)) continue;
+                if let Ok(g) = self._indexed[key] && (!self.changedSince(u, g)) continue;
                 self._unindexed[key] = u;
             }
         }
@@ -852,22 +889,15 @@ pub class Server {
     }
 
     /**
-     * @returns: the compilation of the package `unit` after the latest change
-     * of the documents it reads, none if its compilation was cancelled, by any
+     * @returns: a compilation of the package `unit`, whose declarations are read, none if its compilation was cancelled, by any
      * message if `background`
      */
-    fn indexed(mut self, unit: Unit, background: bool)-> (Compiled)? {
-        let key = unit.key();
-        if let Ok(c) = self._indexed[key] && (!self.changedSince(unit, c.generation)) {
-            self._unindexed:.remove(key);
-            return c?;
-        }
-
+    fn indexed(mut self, unit: Unit, background: bool)-> (&Parser)? {
         let (p, _) = if let Ok(r) = self:.compile(unit, [], background-> background) { r } else { return none; };
-        let c = Compiled(p, unit, copy [], self._generation);
-        self._indexed[key] = c;
+        let key = unit.key();
+        self._indexed[key] = self._generation;
         self._unindexed:.remove(key);
-        c?
+        p?
     }
 
     /**
