@@ -1,9 +1,10 @@
 # ymir-lsp
 
-The language server of Ymir, built on the `ymirc` frontend (`libymirc`): diagnostics, hover,
-definition, references, highlights, semantic tokens, outline, workspace symbols, completion,
-quick fixes and formatting over the Language Server Protocol, on stdio or TCP. The repository also
-holds the IntelliJ plugin using it, in `intellij/`.
+The language server of Ymir, built on the `ymirc` frontend (`libymirc`) and the `ymirfmt` formatter
+(`libymirfmt`): diagnostics, hover, definition, references, highlights, semantic tokens, outline,
+workspace symbols, completion, quick fixes and formatting over the Language Server Protocol, on
+stdio or TCP. The repository also holds the IntelliJ plugin using it, in `intellij/`, and the Emacs
+one, in `emacs/`.
 
 ## The server
 
@@ -12,9 +13,16 @@ gyllir build      # ./ymir-lsp
 gyllir test
 ```
 
-`ymirc` is the `master` branch of [bootstrap](https://github.com/GNU-Ymir/bootstrap), pinned to a
-commit by `gyllir.lock` (`gyllir update ymirc` moves it). It is built by the `gyc` the
-`[compiler]` of this package pins, the toolchain `YMIR_VERSION` records.
+`ymirc` and `ymirfmt` are libraries of [bootstrap](https://github.com/GNU-Ymir/bootstrap), pinned to
+a release by `gyllir.lock` (`gyllir update ymirc` moves it). They are built by the `brokkr` the
+`[compiler]` of this package pins, the toolchain `YMIR_VERSION` records. A `gyllir.toml.override`,
+which git ignores, builds them from a local checkout of bootstrap:
+
+```toml
+[dependencies.ymirc]
+version = "*"
+url = { local = "/absolute/path/to/bootstrap" }
+```
 
 ```sh
 ymir-lsp                  # on stdio, how an editor starts it
@@ -27,44 +35,47 @@ builds it: in the package of the closest `gyllir.toml`, a file of the source dir
 is a module of its root file (`main.yr`, `__lib__.yr`, or `package-root`), and a file of its test
 directory a module of its `test-root`, `__test__.yr` by default, a package declaring no
 `[targets.<name>]` being a single target of its top-level fields. It is compiled against the library
-targets of the packages of `.deps/` the target selects, and the targets of its package it links,
-with the std its `[std]` resolved there if not the one bundled with its compiler, the `-I`,
-`-iprefix`, `-nostdinc` and `-fversion=` of the `flags` of the target, and the `__test` blocks. Any
-other file is checked alone. The compiler of a package is the gyc gyllir installed in its `.deps`,
-or in the `.deps` of the package it is a dependency of, the `compiler` it names otherwise, `gyc` by
-default, which a file checked alone is compiled by. Its std is the `include/ymir/<version>` of the
-directory of its `ymir1`, under the version of its `--version`, linked in the temporary directory
-under the one ymirc reads when they differ. The open documents of a target are checked together, by
-one compilation of their modules as `-fmodule` selects them: each is given the diagnostics of its
-file, and the ones of the other files at its start. Only the 5 most recently opened, saved or
-queried documents are compiled, the `compiledDocuments` of the `initializationOptions`, `0` for all
-of them: the others keep the diagnostics of their latest check, and a query about one compiles it
-again. A closed document leaves the compilation of its target. A document is checked when it is
-opened and when it is saved, as `gyllir build` would check its file, its warnings being reported as
-such: the text of an open document as it was last saved stands in for its file, and the edits not
-saved yet are compiled by none, the queries answering from the latest check until the next save. A
-save checks again the open documents reading a document changed since their latest check.
+targets of the packages of `.deps/` the target selects with `link-targets`, and the targets of its
+package it links, those of a path target included (`[targets.<name>] path = "dir"`), with the `-I`,
+`-iprefix`, `-nostdinc`, `-fversion` and `--target` of the `flags` of the target, its `version`
+table, the `PACKAGE_VERSION` of its package, and the `__test` blocks. The `gyllir.toml.override` of
+a package is laid over its `gyllir.toml`. Any other file is checked alone. The compiler of a package
+is the `bin` of its `[compiler]`, the one gyllir installed in its `.deps` otherwise, or the one of
+the package it is a dependency or a path target of, and `brokkr` by default, which a file checked
+alone is compiled by, `gyc` being the one of the versions before 1.18. Its std is the
+`include/ymir/<version>` of its prefix, under the version of its `--version`. The open documents of
+a target are checked together, by one compilation of their modules as `-fmodule` selects them: each
+is given the diagnostics of its file, and the ones of the other files at its start. Only the 5 most
+recently opened, saved or queried documents are compiled, the `compiledDocuments` of the
+`initializationOptions`, `0` for all of them: the others keep the diagnostics of their latest check,
+and a query about one compiles it again. A closed document leaves the compilation of its target. A
+document is checked when it is opened and when it is saved, as `gyllir build` would check its file,
+its warnings being reported as such: the text of an open document as it was last saved stands in for
+its file, and the edits not saved yet are compiled by none, the queries answering from the latest
+check until the next save. A save checks again the open documents reading a document changed since
+their latest check.
 
 A hover shows the signature of the entity under the cursor, followed by the documentation comment
 of a symbol, in Markdown when the client renders it: its paragraphs, its tags (`@params:`,
 `@returns:`, `@example:`...) as labelled sections, their `- name: text` items as lists, and its
 code blocks and HTML as they are written.
 
-The references of a symbol are its usages in the compilation of the document, and in the ones of
-the packages of the workspace folders, sources and tests, compiled again first when a document
-they read changed since: the modules the document does not read are searched as well. The
-highlights of a symbol are its usages in the document. A rename writes the new name in place of the
-references of the entity, its declaration included, whose token is its name: an entity declared in
-the workspace folders, out of their `.deps`, or in the directory of the document without any, and
-not a module, is renamed to an identifier that is not a keyword.
+The references of a symbol are its usages in the compilation of the document, and in the ones of the
+packages of the workspace folders, sources and tests, the ones that can see its declaration compiled
+one after the other for the request, none being kept: the modules the document does not read are
+searched as well. The highlights of a symbol are its usages in the document. A rename writes the new
+name in place of the references of the entity, its declaration included, whose token is its name: an
+entity declared in the workspace folders, out of their `.deps`, or in the directory of the document
+without any, and not a module, is renamed to an identifier that is not a keyword.
 
 The semantic tokens of a document are its tokens naming an entity in its compilation, a token once:
 typed by the kind of the entity (`namespace`, `class`, `struct`, `enum`, `interface`, `type`,
 `function`, `method`, `macro`, `variable`, `parameter`, `property` for a field, or `decorator` for a
 tag), a mock being typed as what it mocks and a named `use` as what it binds, a declaration carrying
 the `declaration` modifier and an async function the `async` one. A name resolving to nothing has
-none. The outline of a document lists its declarations, its tags as interfaces and its mocks as what
-they mock, the declarations of a `@companion` module under its type.
+none. The outline of a document lists its declarations, its tags as interfaces, an `impl Trait for
+Type` with its methods, and its mocks as what they mock, the declarations of a `@companion` module
+under its type.
 
 A diagnostic carries its quick fixes: the edits ymirc proposes, preceded by the ones of the server.
 An undefined symbol is fixed by the `use` of each module declaring it publicly, or binding it by a
@@ -83,15 +94,12 @@ changed in since, giving way to any message of the client, and a checked documen
 declarations of its file. A query matches the names starting with its first character and holding
 the others in order.
 
-A document is formatted in its canonical form: its tokens on lines of at most 120 characters,
-indented by 4 spaces, the lists that do not fit broken one element a line, aligned on their opening
-parenthesis, the chains of at least two `.` or `:.` calls that do not fit broken before each call,
-indented once, or in an element of a list after the first call, aligned on it, the consecutive `let`, `def`, enum fields and `match` arms aligned on their `=` or
-`=>`, and the consecutive top-level `use` declarations importing a path merged and sorted, `std`
-last, a named `use` being kept where it is, as yr-mode's `yr-optimize-imports` writes them. The tag
-lists of a declaration, `#[...]`, are kept as they are written, on their lines before its
-attributes, and the declarations of a `#if` branch its versions do not select are left as they are.
-A range formats the declarations it is in, and a document that does not parse is left as it is.
+A document is formatted in its canonical form, the one of `ymirfmt`, the formatter released with
+brokkr, whose library (`ymirfmt`, of the bootstrap `gyllir.lock` pins) the server is linked with: the
+`ymirfmt` of the same release, and the `gyllir fmt` of a package pinning it, write the same text, on
+lines of 120 characters. No `ymirfmt` has to be installed. The consecutive top-level `use`
+declarations importing a path are merged and sorted, `std` last, a named `use` being kept where it
+is. A range formats the declarations it is in, and a document that does not parse is left as it is.
 
 ## The IntelliJ plugin
 
@@ -109,15 +117,15 @@ brackets and the conditions of `#if` as versions, `self` and `super` in a color 
 under *Settings > Editor > Color Scheme > Ymir*. The command starting the server is `ymir-lsp` from
 the PATH by default, and set under *Settings > Languages & Frameworks > Ymir*. It runs under a
 memory budget set there, 2048 MiB by default and `0` for none: in a systemd user scope killing it
-past the budget without letting it swap
-(`systemd-run --user --scope -p MemoryMax=<budget>M -p MemorySwapMax=0`), or else with the heap of
-its GC capped by `GC_MAXIMUM_HEAP_SIZE`. A server stopped on its budget is not restarted, and a
+past the budget without letting it swap (`systemd-run --user --scope -p MemoryMax=<budget>M -p
+MemorySwapMax=0`), the GC aiming at half of it (`NIDHOGG_MEMLIMIT`) and collecting once its heap
+grew by half (`NIDHOGG_GOGC=50`). A server stopped on its budget is not restarted, and a
 notification offers to raise the budget or to restart it. The number of open documents the server
 compiles, 5 by default, is set there as well. In IntelliJ IDEA, *File > New > Project… > Ymir*
 creates a gyllir package, an executable or a library, as `gyllir init` lays it out.
 
 A *Gyllir* run configuration runs `gyllir run`, `build` or `test` in a package, the locations of
-the diagnostics of gyc linked to their file. A project rooted at a package gets its configurations
+the diagnostics of brokkr linked to their file. A project rooted at a package gets its configurations
 when first opened (*Run* and *Test*, or *Test* and *Build* for a library), and the gutter of
 `fn main` runs or debugs the package. A `test` configuration takes the `--filter` of the tests it
 runs, `module::test` glob segments, and an environment file of `KEY=VALUE` lines set in the
@@ -191,3 +199,38 @@ The build downloads the IDE of `platformVersion` (`gradle.properties`). To build
 installed one instead, set `platformLocalPath` to its directory, e.g. in
 `~/.gradle/gradle.properties`. Gradle needs a JDK 21 to compile the plugin, and fetches one when
 none is installed.
+
+## The Emacs package
+
+`emacs/` serves the buffers of `yr-mode`, which it does not provide, through eglot, in Emacs 29 or
+later. It is a module of Doom Emacs as well, which the `uv run install-emacs` of ymir-dev installs,
+or by hand:
+
+```sh
+mkdir -p ~/.config/doom/modules/lang
+ln -s "$PWD/emacs" ~/.config/doom/modules/lang/ymir
+```
+
+then `ymir` is added under `:lang` in `init.el`, and `doom sync` run. With `(lsp +eglot)` under
+`:tools`, Doom configures the eglot it installs; the one of Emacs is used otherwise. In another
+Emacs, `emacs/` is added to the `load-path`:
+
+```elisp
+(require 'ymir-lsp)
+(ymir-lsp-setup)
+```
+
+The settings are `ymir-lsp-command`, `ymir-lsp-memory-budget` and `ymir-lsp-compiled-documents`, as
+in the IntelliJ plugin, and `ymir-lsp-format-on-save`, off by default. `ymir-lsp-build`,
+`ymir-lsp-run`, `ymir-lsp-test`, `ymir-lsp-test-file` and `ymir-lsp-test-at-point` run gyllir in the
+package of the file, the locations of its diagnostics and of the stack traces linked. As in the
+IntelliJ plugin, Meta+Alt+L (`M-s-l`, Meta being the super of Emacs) formats the buffer, and
+Alt+Shift+T (`M-T`) opens the test file of a module, or the module a test file tests, in the
+directories of the `gyllir.toml` of the package, found as *Navigate > Ymir Test Module* does, a
+module without any being offered a new one. Doom binds the commands under its localleader, `C-c l` or
+`SPC m`: `b`, `r`, `t a`, `t f` and `t t`, with `f` to format, `T` for the test file, `a` for the
+quick fixes and `R` to rename.
+
+```sh
+emacs -Q --batch -L emacs -L <directory of yr-mode> -l emacs/test/ymir-lsp-test.el -f ert-run-tests-batch-and-exit
+```
