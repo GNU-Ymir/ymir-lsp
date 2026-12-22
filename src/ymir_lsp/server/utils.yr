@@ -5,94 +5,139 @@ in utils;
 
 use ymir_lsp::unit;
 
-use ymirc::global::common;
-
 use std::{concurrency, env, fs};
 
 /**
- * @returns: the versions gyc activates for the target the server runs on
+ * @returns: the versions the compiler of `u` activates for the target of `u`
  */
-pub fn targetVersions()-> [[c8]] {
-    let mut res: [[c8]] = copy ["GNU", "Ymir_Version1"];
-    cte if __pragma!has_version(LittleEndian) { res ~= ["LittleEndian"]; }
-    cte if __pragma!has_version(BigEndian)    { res ~= ["BigEndian"]; }
-    cte if __pragma!has_version(Linux)        { res ~= ["Linux"]; }
-    cte if __pragma!has_version(Posix)        { res ~= ["Posix"]; }
-    cte if __pragma!has_version(Windows)      { res ~= ["Windows"]; }
-    cte if __pragma!has_version(OSX)          { res ~= ["OSX"]; }
-    cte if __pragma!has_version(FreeBSD)      { res ~= ["FreeBSD"]; }
-    cte if __pragma!has_version(X86)          { res ~= ["X86"]; }
-    cte if __pragma!has_version(x86_64)       { res ~= ["x86_64"]; }
-    cte if __pragma!has_version(AArch64)      { res ~= ["AArch64"]; }
-    cte if __pragma!has_version(ARM)          { res ~= ["ARM"]; }
+pub fn targetVersions(u: Unit)-> [[c8]] {
+    let mut res: [[c8]] = if (Path(u.compiler).file() == GYC) { copy ["GNU", "Ymir_Version1"] } else { [] };
+    if (u.triple != "") return res ~ tripleVersions(u.triple);
+
+    cte if __pragma!has_version(X86_64)         { res ~= ["X86_64"]; }
+    cte if __pragma!has_version(AArch64)        { res ~= ["AArch64"]; }
+    cte if __pragma!has_version(Linux)          { res ~= ["Linux"]; }
+    cte if __pragma!has_version(Posix)          { res ~= ["Posix"]; }
+    cte if __pragma!has_version(OSX)            { res ~= ["OSX"]; }
+    cte if __pragma!has_version(CRuntime_GlibC) { res ~= ["CRuntime_GlibC"]; }
     res
 }
 
 /**
- * @returns: the prefix ymirc reads the std of `u` from, as
- * `include/ymir/<common::MIDGARD_VERSION>`: the one of `u`, or of its
- * compiler, linked under this name in the temporary directory when the
- * compiler names it after another version
+ * @returns: the versions brokkr activates for the target `triple`
  */
-pub fn corePrefix(u: Unit)-> Path {
-    let (prefix, version) = compilerStd(u.compiler);
-    let res = if (u.prefix.isEmpty()) { prefix } else { u.prefix };
-    let std = res.push("include").push("ymir").push(version);
-    if (version == "" || !fs::isDir(std)) return Path();
-    if (version == common::MIDGARD_VERSION) return res;
+fn tripleVersions(triple: [c8])-> [[c8]] {
+    let isWasm = triple.len > 4us && triple[0us .. 4us] == "wasm";
+    let mut res: [[c8]] = [];
+    if (isWasm) res ~= ["WebAssembly"];
+    if (contains(triple, "x86_64")) res ~= ["X86_64"];
+    if (contains(triple, "aarch64") || contains(triple, "arm64")) res ~= ["AArch64"];
+    if (contains(triple, "linux")) res ~= ["Linux", "Posix"];
+    if (contains(triple, "gnu")) res ~= ["CRuntime_GlibC"];
+    if (contains(triple, "apple") || contains(triple, "darwin")) res ~= ["OSX", "Posix"];
+    if (contains(triple, "wasi")) res ~= ["WASI"];
+    if (isWasm && !contains(triple, "threads")) res ~= ["NO_THREADS"];
+    res
+}
 
-    let linked = Path("/tmp").push("ymir-lsp-" ~ unsafe { env::whoami() }).push(copy [if (c == '/') { '%' } else { c } for c in std.toStr()]);
-    let link = linked.push("include").push("ymir").push(common::MIDGARD_VERSION);
-    if (!fs::isDir(link)) {
-        fs::createDir(link.parent(), recursive-> true);
-        fs::symlink(std, link);
-    }
-
-    linked
-} catch {
-    _ => Path()
+fn contains(text: [c8], word: [c8])-> bool {
+    if let Ok(_) = after(text, word) return true;
+    false
 }
 
 /**
- * @returns: the prefix of the std bundled with the gyc `compiler`, the
- * directory of its `ymir1`, and the major.minor version of this std it names
- * its directory after, empty if it cannot be run
+ * @returns: what follows the first `word` of `text`, none if it holds none
+ */
+fn after(text: [c8], word: [c8])-> ([c8])? {
+    for i in 0us .. text.len {
+        if (text.len - i >= word.len && text[i .. i + word.len] == word) return text[i + word.len .. $]?;
+    }
+
+    none
+}
+
+/**
+ * @returns: the directory of the std `u` is compiled against, the one of its
+ * prefix or of its compiler, empty if there is none
+ */
+pub fn corePath(u: Unit)-> Path {
+    let (prefix, version) = compilerStd(u.compiler);
+    if (version == "") return Path();
+    for p in [u.prefix, prefix, Path("/usr")] if !p.isEmpty() {
+        let std = p.push("include").push("ymir").push(version);
+        if (fs::isDir(std)) return std;
+    }
+
+    Path()
+}
+
+/**
+ * @returns: the prefix of the std bundled with `compiler`, and its major.minor
+ * version, the one of brokkr they are released with, empty if it cannot be run
  */
 pub fn compilerStd(compiler: [c8])-> (Path, [c8]) {
-    let ymir1 = Path(output(compiler, "-print-prog-name=ymir1"));
-    if (!ymir1.isAbsolute()) return (Path(), "");
+    let version = stdVersion(output(compiler, "--version"));
+    if (version == "") return (Path(), "");
 
-    let out = output(compiler, "--version");
-    let key = "Midgard version ";
-    for i in 0us .. out.len {
-        if (out.len - i >= key.len && out[i .. i + key.len] == key) {
+    let ymir1 = Path(output(compiler, "-print-prog-name=ymir1"));
+    if (ymir1.isAbsolute()) return (ymir1.parent(), version);
+    (binaryOf(compiler).parent().parent(), version)
+}
+
+/**
+ * @returns: the major.minor version of the std in `out`, what a compiler
+ * answers to `--version`, empty if there is none
+ */
+pub fn stdVersion(out: [c8])-> [c8] {
+    for key in ["Midgard version ", "brokkr ", "brokkr-"] {
+        if let Ok(rest) = after(out, key) {
             let mut version: [c8] = [];
             let mut dots = 0;
-            for c in out[i + key.len .. $] {
+            for c in rest {
                 if (c == '.') dots += 1;
                 if (dots == 2 || (c != '.' && (c < '0' || c > '9'))) break;
                 version ~= [c];
             }
 
-            return (ymir1.parent(), version);
+            return version;
         }
     }
 
-    (Path(), "")
+    ""
 }
 
 /**
- * @returns: the standard output of the gyc `compiler` run with the option
- * `opt`, empty if it fails
+ * @returns: the file the compiler `name` is, looked up in the PATH unless it is
+ * a path, its links followed, empty if there is none
+ */
+fn binaryOf(name: [c8])-> Path {
+    if (contains(name, "/")) return fs::canonicalize(Path(name));
+    let mut rest = unsafe { env::getVar("PATH") };
+    while (rest != "") {
+        let next = after(rest, ":") ?? "";
+        let dir = if (contains(rest, ":")) { rest[0us .. $ - next.len - 1us] } else { rest };
+        let file = Path(dir).push(name);
+        if (dir != "" && fs::isFile(file)) return fs::canonicalize(file);
+        rest = next;
+    }
+
+    Path()
+} catch {
+    _ => Path()
+}
+
+/**
+ * @returns: the standard output of `compiler` run with the option `opt`, empty
+ * if it fails
  */
 fn output(compiler: [c8], opt: [c8])-> [c8] {
     let dmut proc = copy SubProcess(compiler, copy [opt]);
     proc:.start();
-    if (proc:.wait() != 0) return "";
+    if (proc:.waitBlocking() != 0) return "";
 
     let dmut pipe = alias proc.stdout;
     let mut out: [c8] = [];
-    while let Ok(c) = pipe:.read!c8()? {
+    while let Ok(c) = pipe:.readBlocking!c8()? {
         out ~= [c];
     }
 

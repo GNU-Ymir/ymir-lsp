@@ -280,6 +280,7 @@ pub class Server {
             }
         }
     }
+            _ => {}
 
     /*!
      * ====================================================================================================
@@ -948,7 +949,7 @@ pub class Server {
         state::addVersion(Versions::DEBUG);
         state::activateUnittest();
         state::addVersion(Versions::UNITTEST);
-        for v in utils::targetVersions() ~ unit.versions {
+        for v in utils::targetVersions(unit) ~ unit.versions {
             state::addVersion(v);
         }
 
@@ -956,8 +957,9 @@ pub class Server {
             state::addIncludeDir(i.toStr());
         }
 
-        let prefix = utils::corePrefix(unit);
-        if (!prefix.isEmpty()) state::setPrefix(prefix.toStr());
+        let core_ = utils::corePath(unit);
+        if (!core_.isEmpty()) state::setCorePath(core_);
+        if (unit.triple.len > 6us && unit.triple[0us .. 6us] == "wasm32") state::setPointerArchSize(32u32);
         if (unit.standalone) state::activateStandalone();
         s:.exit();
 
