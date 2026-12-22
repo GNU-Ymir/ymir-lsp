@@ -6,7 +6,7 @@ import java.io.File
 
 class YmirFormatterTest : TestCase() {
 
-    /** The `.yr` files of the server and of its tests, which are in their canonical form. */
+    /** The `.yr` files of the server and of its tests, laid out as this formatter does. */
     private val sources: List<File> = listOf(File("../src"), File("../test")).flatMap { root ->
         root.walk().filter { it.extension == "yr" }.toList()
     }
@@ -35,6 +35,21 @@ class YmirFormatterTest : TestCase() {
         }
     }
 
+    /** The canonical forms of the tests of ymirfmt, the formatter of the server. */
+    private fun canonical(name: String): String = File("src/test/resources/format/$name.fmt").readText()
+
+    fun testCanonicalFormsOfTheServerLeftAsTheyAre() {
+        for (name in listOf("contracts", "declarations", "lists", "options", "trailing_commas")) {
+            assertEquals(name, canonical(name), YmirFormatter.format(canonical(name)))
+        }
+    }
+
+    fun testCanonicalFormsOfTheServerIndentedAgain() {
+        for (name in listOf("declarations", "lists", "options", "trailing_commas")) {
+            assertEquals(name, canonical(name), YmirFormatter.format(unindented(canonical(name))))
+        }
+    }
+
     fun testIdempotent() {
         val text = "fn main ( ) {\nlet x = foo(a,\nb);\n    if x\nreturn ;\n}\n"
         val once = YmirFormatter.format(text)
@@ -46,6 +61,9 @@ class YmirFormatterTest : TestCase() {
         assertEquals("let x = cast!i64(-y) + a[0us .. $];\n", YmirFormatter.format("let x=cast !i64 ( - y )+a [0us..$] ;\n"))
         assertEquals("use a::{b, c};\n", YmirFormatter.format("use a :: { b , c } ;\n"))
         assertEquals("let f = |a, b| => a < b;\n", YmirFormatter.format("let f = | a , b | => a < b;\n"))
+        assertEquals("let x = Ok(try a.await[0].copy) - 1;\n", YmirFormatter.format("let x=Ok (try a . await [0] . copy)-1;\n"))
+        assertEquals("let f = | | => Err(e);\n", YmirFormatter.format("let f = | |=>Err (e);\n"))
+        assertEquals("for i in a invariant (i < 1) { requires(i); }\n", YmirFormatter.format("for i in a invariant(i<1) { requires (i); }\n"))
         assertEquals("if (x) { y } else { z }\n", YmirFormatter.format("if(x){y}else{z}\n"))
         assertEquals("pub self (x: i32) with super(x) {}\n", YmirFormatter.format("pub self(x: i32) with super (x) { }\n"))
     }

@@ -72,4 +72,28 @@ class YmirTextMateTest : BasePlatformTestCase() {
         assertEquals("constant.other.version.ymir", s["A"])
         assertEquals("keyword.operator.logical.ymir", s["|"])
     }
+
+    fun testTheContractsAndTheResultsAreHighlighted() {
+        val s = scopes(
+            """
+            impl Into!{i32} for Meters;
+            fn push (a: i32)-> i32
+                requires a > 0
+                ensures old (a) == a
+            {
+                for i in v invariant i > 0 {}
+                try Ok (Err (a))
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("entity.name.type.ymir", s["Into"])
+        for (word in listOf("requires", "ensures", "old", "invariant")) assertEquals(word, "keyword.control.contract.ymir", s[word])
+        assertEquals("keyword.control.ymir", s["try"])
+        assertEquals("constant.language.ymir", s["Ok"])
+        assertEquals("constant.language.ymir", s["Err"])
+
+        val names = scopes("let requires = 1;\nlet old = requires;\nfoo (requires, old);\n")
+        assertFalse(names.values.any { it.startsWith("keyword.control.contract") })
+    }
 }

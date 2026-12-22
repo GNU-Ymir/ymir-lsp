@@ -64,13 +64,12 @@ class YmirDebugSessionTest : BasePlatformTestCase() {
     }
 
     fun testABreakpointStopsTheProgramOnItsFramesAndVariables() {
-        if (listOf("gyllir", "gyc", "gdb").any { PathEnvironmentVariableUtil.findInPath(it) == null }) return
+        if (listOf("gyllir", "brokkr", "gdb").any { PathEnvironmentVariableUtil.findInPath(it) == null }) return
 
         val manifest = myFixture.addFileToProject("demo/gyllir.toml", """
             name = "demo"
             version = "0.1.0"
             type = "executable"
-            compiler = "gyc"
             license = "GPL-v3"
             authors = ["me"]
             description = "demo"
