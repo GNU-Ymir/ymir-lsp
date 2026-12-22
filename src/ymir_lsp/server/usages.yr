@@ -12,23 +12,40 @@ use ymirc::semantic::{index, symbol};
 use std::{config, fs};
 
 /**
- * @returns: the tokens of the indexes `indexes` naming the entity `occ` names,
- * a token once, the declaration excluded unless `withDeclaration`
+ * The tokens naming an entity, a token once, its declaration excluded unless asked for
  */
-pub fn references(occ: Occurrence, indexes: [&SemanticIndex], withDeclaration: bool)-> [&Word] {
-    let dmut seen: [[c8] => ()] = copy [];
-    let mut res: [&Word] = [];
-    for idx in indexes {
-        for o in idx.referencesOf(occ) if withDeclaration || o.kind == OccurrenceKind::REFERENCE {
+@final
+pub class Usages {
+
+    let _occ: Occurrence;
+
+    let _withDeclaration: bool;
+
+    let dmut _seen: [[c8] => ()] = copy [];
+
+    let mut _tokens: [&Word] = [];
+
+    pub self (occ: Occurrence, withDeclaration: bool)
+        with _occ = occ
+        , _withDeclaration = withDeclaration
+    {}
+
+    /**
+     * Add the tokens of the index `idx`
+     */
+    pub fn add(mut self, idx: &SemanticIndex) {
+        for o in idx.referencesOf(self._occ) if self._withDeclaration || o.kind == OccurrenceKind::REFERENCE {
             let key = o.loc.filename ~ ":" ~ std::conv::to!{[c8]} (o.loc.seek);
-            if (key !in seen) {
-                seen[key] = ();
-                res ~= [o.loc];
+            if (key !in self._seen) {
+                self._seen[key] = ();
+                self._tokens ~= [o.loc];
             }
         }
     }
 
-    res
+    pub fn tokens(self)-> [&Word] {
+        self._tokens
+    }
 }
 
 /**
@@ -36,8 +53,11 @@ pub fn references(occ: Occurrence, indexes: [&SemanticIndex], withDeclaration: b
  * file `path` naming the entity `occ` names
  */
 pub fn highlights(occ: Occurrence, idx: &SemanticIndex, path: [c8], encoding: PositionEncoding)-> &Config {
+    let dmut usages = copy Usages(occ, withDeclaration-> true);
+    usages:.add(idx);
+
     let dmut res = copy Array();
-    for l in references(occ, copy [idx], withDeclaration-> true) if l.filename == path {
+    for l in usages.tokens() if l.filename == path {
         let dmut h = copy Dict();
         h["range"] = lsp::JsonExporting::dumpRange(Location(l, l, encoding));
         res:.push(h);

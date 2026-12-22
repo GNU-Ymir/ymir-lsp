@@ -189,7 +189,7 @@ fn lower(c: c8)-> c8 {
  * @returns: whether the file `file` is one of the packages `project`, the
  * dependencies of their `.deps` excepted
  */
-fn isInProject(file: [c8], project: [Path])-> bool {
+pub fn isInProject(file: [c8], project: [Path])-> bool {
     let p = Path(file);
     for dir in project {
         if (dir.isPrefix(p) && !dir.push(".deps").isPrefix(p)) return true;
