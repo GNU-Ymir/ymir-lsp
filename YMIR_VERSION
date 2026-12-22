@@ -1,9 +1,6 @@
-# The toolchain ymir-lsp is built with, the one the `[compiler]` and the `[std]` of gyllir.toml pin.
+# The toolchain ymir-lsp is built with, the compiler being the one the `[compiler]` of gyllir.toml pins.
 #
-# - GYC_VERSION / GCC_VERSION: the release of gyc, from github.com/GNU-Ymir/gymir.
+# - BROKKR_VERSION: the release of brokkr, and of the std released with it, from github.com/GNU-Ymir/bootstrap.
 # - GYLLIR_VERSION: the release of gyllir driving it, from github.com/GNU-Ymir/Gyllir.
-# - MIDGARD_VERSION: the std bundled with this gyc, as `gyc --version` reports it.
-GYC_VERSION=1.15.0
-GCC_VERSION=15.3.1
-GYLLIR_VERSION=1.15.0
-MIDGARD_VERSION=4.2.0
+BROKKR_VERSION=1.21.1
+GYLLIR_VERSION=1.21.0

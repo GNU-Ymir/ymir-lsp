@@ -1,4 +1,7 @@
 
+# Machine-local settings of gyllir
+gyllir.toml.override
+
 # Dependencies resolved by gyllir
 .deps/
 
