@@ -566,7 +566,7 @@ __test the_semantic_tokens_are_the_entities_of_the_document_its_declarations_mar
                     0i64, 4i64, 1i64, 6i64, 0i64,
                     4i64, 3i64, 4i64, 9i64, 1i64,
                     1i64, 8i64, 1i64, 7i64, 1i64,
-                    0i64, 4i64, 1i64, 2i64, 0i64,
+                    0i64, 9i64, 1i64, 2i64, 0i64,
                     1i64, 4i64, 1i64, 7i64, 0i64,
                     0i64, 2i64, 3i64, 10i64, 0i64]);
 }
@@ -675,7 +675,7 @@ __test the_tags_mocks_async_functions_and_companion_modules_are_navigated {
     assert(code == 0 && latest(msgs, uri).len == 0us);
 
     // a tag site goes to its tag, whose references are its sites
-    assert(response(msgs, 3i64).str("result", "contents", "value") ?? "" == "navigation::route\n\nRoutes a function");
+    assert(response(msgs, 3i64).str("result", "contents", "value") ?? "" == "navigation::route (path: [c8])\n\nRoutes a function");
     assert(lines(response(msgs, 4i64).elements("result")) == [8i64]);
     assert(lines(response(msgs, 5i64).elements("result")) == [10i64, 8i64]);
 
@@ -701,7 +701,8 @@ __test the_completion_lists_the_locals_and_the_declarations_in_scope_and_the_mem
         ~ opened(uri, fs::readFile(path), 2i64)
         ~ request(3i64, "textDocument/completion", at(doc, 16, 20))
         ~ request(4i64, "textDocument/completion", at(doc, 16, 22))
-        ~ request(5i64, "shutdown", "null")
+        ~ request(5i64, "textDocument/completion", at(doc, 14, 7))
+        ~ request(6i64, "shutdown", "null")
         ~ notification("exit", "null");
 
     let (msgs, code) = session(input);
@@ -709,8 +710,11 @@ __test the_completion_lists_the_locals_and_the_declarations_in_scope_and_the_mem
 
     // the locals, the closest first, then the module and its declarations; after `p.`, the fields of its record
     let labels = |r: &Config| => copy [i.str("label") ?? "" for i in r.elements("result")];
-    assert(labels(response(msgs, 3i64)) == ["p", "value", "completion", "main", "other", "Point"]);
+    assert(labels(response(msgs, 3i64)) == ["p", "value", "completion", "Point", "other", "main"]);
     assert(labels(response(msgs, 4i64)) == ["x", "y"]);
+
+    // the keywords starting with the word being written
+    assert(labels(response(msgs, 5i64)) == ["let"]);
 }
 
 /**
@@ -728,6 +732,24 @@ fn renamedAt(edit: &Config, uri: [c8])-> [[c8]] {
 
     sort(copy [std::conv::to!{[c8]} (e.int("range", "start", "line") ?? -1i64) ~ ":" ~ std::conv::to!{[c8]} (e.int("range", "start", "character") ?? -1i64)
                for e in edit.elements("result", "changes", uri)])
+}
+
+__test the_outline_lists_an_implementation_out_of_its_type {
+    let path = env::currentDir().push("test_resources/server/impls.yr");
+    let uri = Document::ofPath(path.toStr());
+    let input = request(1i64, "initialize", "{\"capabilities\":{}}")
+        ~ notification("initialized", "{}")
+        ~ opened(uri, fs::readFile(path), 2i64)
+        ~ request(3i64, "textDocument/documentSymbol", "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ "}}")
+        ~ request(4i64, "shutdown", "null")
+        ~ notification("exit", "null");
+
+    let (msgs, code) = session(input);
+    assert(code == 0 && latest(msgs, uri).len == 0us);
+
+    let symbols = response(msgs, 3i64).elements("result");
+    assert(copy [s.str("name") ?? "" for s in symbols] == ["Meters", "Doubled", "impl Doubled for Meters", "main"]);
+    assert(copy [s.str("name") ?? "" for s in symbols[2us].elements("children")] == ["doubled"]);
 }
 
 __test a_rename_edits_the_tokens_naming_the_entity_declared_in_the_workspace {

@@ -12,6 +12,6 @@ class X {
 }
 
 fn main () {
-    let a = X ();
+    let a = copy X ();
     a.foo (undefinedThing);
 }
