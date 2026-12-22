@@ -110,6 +110,7 @@ fn typeOf(occ: Occurrence, fields: [[c8] => ()])-> [c8] {
     match occ.decl {
         ProtoVarDeclValue() => return "parameter";
         VarDeclValue()      => return (if (keyOf(occ.declLoc()) in fields) { "property" } else { "variable" });
+        _                   => {}
     }
 
     "type"
@@ -148,7 +149,9 @@ fn typeOfSymbol(sym: &Symbol)-> ([c8])? {
             TraitDecl()    => return "interface"?;
             EnumDecl()     => return "enum"?;
             UnionDecl()    => return "struct"?;
+            _              => {}
         }
+        _ => {}
     }
 
     none
@@ -163,6 +166,7 @@ fn isAsync(sym: &Symbol)-> bool {
         t: &TemplateSymbol => {
             if let f: &FunctionDecl = t.decl.decl return f.isAsync;
         }
+        _ => {}
     }
 
     false
