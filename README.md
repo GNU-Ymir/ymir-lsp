@@ -3,8 +3,8 @@
 The language server of Ymir, built on the `ymirc` frontend (`libymirc`) and the `ymirfmt` formatter
 (`libymirfmt`): diagnostics, hover, definition, references, highlights, semantic tokens, outline,
 workspace symbols, completion, quick fixes and formatting over the Language Server Protocol, on
-stdio or TCP. The repository also holds the IntelliJ plugin using it, in `intellij/`, and the Emacs
-one, in `emacs/`.
+stdio or TCP. The repository also holds the IntelliJ plugin using it, in `intellij/`, the Emacs one,
+in `emacs/`, and the VS Code extension, in `vscode/`.
 
 ## The server
 
@@ -151,7 +151,7 @@ the one to debug first, and the tests run on the filter of the configuration, in
 its environment file. gdb is `gdb` from the PATH by default, set under *Settings > Languages &
 Frameworks > Ymir*, and loads `intellij/gdb/ymir.py`, naming the frames by their demangled Ymir
 function, eliding the frames of the runtime, leaving the temporaries of the compiler out of the
-locals, and printing the slices, options, maps and objects of Ymir.
+locals, passing over the signal its GC stops the threads with, and printing the slices, options, maps and objects of Ymir.
 
 The documentation popup of a symbol, on hover or Ctrl+Q, is the hover of the server, rendered by
 LSP4IJ, its code blocks highlighted with the grammar.
@@ -242,3 +242,48 @@ quick fixes and `R` to rename.
 ```sh
 emacs -Q --batch -L emacs -L <directory of yr-mode> -l emacs/test/ymir-lsp-test.el -f ert-run-tests-batch-and-exit
 ```
+
+## The VS Code extension
+
+```sh
+cd vscode
+npm ci
+npm run package                             # ymir-<version>.vsix
+code --install-extension ymir-*.vsix
+```
+
+It runs in VS Code from 1.91, and starts `ymir-lsp` on stdio for the `.yr` files, or for a workspace
+rooted at a package, highlighted before the server answers with the grammar of
+`intellij/textmate/ymir`, which the build copies. The settings are `ymir.server.path`,
+`ymir.server.memoryBudget` and `ymir.server.compiledDocuments`, as in the IntelliJ plugin, taken into
+account by *Ymir: Restart Language Server*. A server stopped on its budget is not restarted, and a
+notification offers to open the setting or to restart it, while one that crashes is started again, up
+to 4 times in 3 minutes. The server and gyllir running the compiler a package names, they are only
+started in a trusted workspace, the files of the others being highlighted alone.
+
+The *Run* and *Debug* links above `fn main`, and the buttons of the editor, run or debug the target it
+is the root of, asked for when several may be, and the tests in a file of the tests or of a library.
+The gutter of a `__test` runs or debugs this test alone, and the *Testing* view the ones of a module or
+of a package, a failure being shown at the innermost frame of its stack in the package. The tests are
+named as in the IntelliJ plugin, and the ones of a module no package root reaches are reported as not
+run. The `gyllir` tasks build, run and test the packages of the workspace: the locations of their
+diagnostics are linked in the terminal, and listed in the *Problems* of a workspace folder that is the
+package itself.
+
+Meta+Alt+L formats the file, or the declarations of the selection, as the server does, and Alt+Shift+T
+opens the test module of a module, or the module a test module tests, found as *Navigate > Ymir Test
+Module* does in the IntelliJ plugin: a module without any is offered a new one, `test/a_test/b.yr` for
+`src/a/b.yr`, declared by the modules above it up to the root of the tests.
+
+A session builds the program, or its tests with `gyllir test --dry`, and runs it under gdb, 14 or
+later, through its Debug Adapter Protocol, with `intellij/gdb/ymir.py`, which the build copies as well.
+It is set in a `launch.json` by the type `ymir`, with the `command`, `run` or `test`, the `package`,
+the `target`, the `filter` of the tests, the `args` and the `env` of the program. `ymir.gyllir.path` and
+`ymir.gdb.path` set the commands of gyllir and gdb.
+
+```sh
+npm test                                    # with ymir-lsp, gyllir, brokkr and gdb in the PATH
+```
+
+The tests run in a VS Code they download, or in the one whose executable `VSCODE` names, and open no
+window when `HEADLESS=1` is set. `SUITES`, `extension` or `gyllir`, runs one of their suites.
