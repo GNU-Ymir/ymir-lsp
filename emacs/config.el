@@ -2,6 +2,9 @@
 
 (add-load-path! ".")
 
+(use-package! yr-mode
+  :mode "\\.yr\\'")
+
 (after! yr-mode
   (require 'ymir-lsp)
   (ymir-lsp-setup))
