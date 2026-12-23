@@ -1,0 +1,27 @@
+*
+!/YMIR_VERSION
+!/gyllir.toml
+!/gyllir.lock
+!/src
+!/test
+!/test_resources
+!/packaging
+!/tools
+!/emacs
+!/intellij
+!/vscode
+
+# Built on the host
+/intellij/.gradle
+/intellij/.intellijPlatform
+/intellij/.kotlin
+/intellij/build
+/vscode/node_modules
+/vscode/.vscode-test
+/vscode/dist
+/vscode/gdb
+/vscode/out
+/vscode/textmate
+/vscode/*.vsix
+**/__pycache__
+**/*.elc
