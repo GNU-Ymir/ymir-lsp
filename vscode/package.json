@@ -1,0 +1,288 @@
+{
+  "name": "ymir",
+  "displayName": "Ymir",
+  "description": "The Ymir language, served by ymir-lsp",
+  "version": "0.1.0",
+  "publisher": "gnu-ymir",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GNU-Ymir/ymir-lsp.git",
+    "directory": "vscode"
+  },
+  "categories": ["Programming Languages", "Formatters", "Debuggers", "Testing"],
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": ["workspaceContains:gyllir.toml", "onDebugResolve:ymir", "onDebugInitialConfigurations", "onDebugDynamicConfigurations:ymir"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The language server and gyllir run the compiler a package names, and are only started in a trusted workspace."
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "The language server reads the files of the disk only."
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "ymir",
+        "aliases": ["Ymir"],
+        "extensions": [".yr"],
+        "configuration": "./textmate/language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ymir",
+        "scopeName": "source.ymir",
+        "path": "./textmate/syntaxes/ymir.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "ymir.restartServer",
+        "title": "Restart Language Server",
+        "category": "Ymir"
+      },
+      {
+        "command": "ymir.run",
+        "title": "Run Ymir File",
+        "category": "Ymir",
+        "icon": "$(play)"
+      },
+      {
+        "command": "ymir.debug",
+        "title": "Debug Ymir File",
+        "category": "Ymir",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "ymir.toggleTestFile",
+        "title": "Go to Test Module or Tested Module",
+        "category": "Ymir"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "editor.action.formatDocument",
+        "key": "meta+alt+l",
+        "when": "editorTextFocus && !editorReadonly && !editorHasSelection && editorLangId == ymir"
+      },
+      {
+        "command": "editor.action.formatSelection",
+        "key": "meta+alt+l",
+        "when": "editorTextFocus && !editorReadonly && editorHasSelection && editorLangId == ymir"
+      },
+      {
+        "command": "ymir.toggleTestFile",
+        "key": "shift+alt+t",
+        "when": "editorTextFocus && editorLangId == ymir"
+      }
+    ],
+    "configuration": {
+      "title": "Ymir",
+      "properties": {
+        "ymir.server.path": {
+          "type": "string",
+          "default": "ymir-lsp",
+          "scope": "machine-overridable",
+          "description": "The path of ymir-lsp, or its name to look it up in the PATH. Taken into account when the server is restarted."
+        },
+        "ymir.server.memoryBudget": {
+          "type": "integer",
+          "default": 2048,
+          "minimum": 0,
+          "description": "The memory the language server may use before it is stopped, in MiB, 0 for no limit. Taken into account when the server is restarted."
+        },
+        "ymir.server.compiledDocuments": {
+          "type": "integer",
+          "default": 5,
+          "minimum": 0,
+          "description": "The number of open documents the language server compiles, the most recently used, 0 for all. Taken into account when the server is restarted."
+        },
+        "ymir.gyllir.path": {
+          "type": "string",
+          "default": "gyllir",
+          "scope": "machine-overridable",
+          "description": "The path of gyllir, or its name to look it up in the PATH."
+        },
+        "ymir.gdb.path": {
+          "type": "string",
+          "default": "gdb",
+          "scope": "machine-overridable",
+          "description": "The path of gdb, 14 or later, or its name to look it up in the PATH."
+        }
+      }
+    },
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "ymir.run",
+          "when": "resourceLangId == ymir && isWorkspaceTrusted",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ymir.debug",
+          "when": "resourceLangId == ymir && isWorkspaceTrusted",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "ymir.run",
+          "when": "editorLangId == ymir && isWorkspaceTrusted"
+        },
+        {
+          "command": "ymir.debug",
+          "when": "editorLangId == ymir && isWorkspaceTrusted"
+        },
+        {
+          "command": "ymir.toggleTestFile",
+          "when": "editorLangId == ymir"
+        },
+        {
+          "command": "ymir.restartServer",
+          "when": "isWorkspaceTrusted"
+        }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "gyllir",
+        "required": ["command"],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": ["build", "run", "test"],
+            "description": "The command of gyllir."
+          },
+          "package": {
+            "type": "string",
+            "description": "The directory of the package, relative to the workspace folder, the folder itself by default."
+          },
+          "target": {
+            "type": "string",
+            "description": "The target of the package."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The other arguments of the command."
+          }
+        }
+      }
+    ],
+    "problemPatterns": [
+      {
+        "name": "gyllir",
+        "patterns": [
+          {
+            "regexp": "^\\s*(Error|Warning)\\[(\\w+)\\] : (.*)$",
+            "severity": 1,
+            "code": 2,
+            "message": 3
+          },
+          {
+            "regexp": "^\\s*--> (.+\\.yr):\\((\\d+),(\\d+)\\)",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ]
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "gyllir",
+        "owner": "gyllir",
+        "source": "gyllir",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": "$gyllir"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "ymir"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "ymir",
+        "label": "Ymir",
+        "languages": ["ymir"],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "command": {
+                "type": "string",
+                "enum": ["run", "test"],
+                "default": "run",
+                "description": "What gyllir runs: the program, or the tests."
+              },
+              "package": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "The directory of the package, relative to the workspace folder, the folder itself by default."
+              },
+              "target": {
+                "type": "string",
+                "description": "The target to debug, asked for when the package has several."
+              },
+              "filter": {
+                "type": ["string", "array"],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The tests to debug, as the --filter of gyllir test, all of them by default."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "The arguments of the program."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "description": "The variables added to the environment of the program."
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "check": "tsc --noEmit",
+    "package": "vsce package --no-dependencies --skip-license",
+    "test": "npm run check && npm run test:unit && npm run test:integration",
+    "test:unit": "node esbuild.mjs --tests && mocha out/unit/*.js",
+    "test:integration": "node esbuild.mjs --tests && node out/run.js",
+    "vscode:prepublish": "npm run check && node esbuild.mjs --production"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@types/mocha": "10.0.10",
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.91.0",
+    "@vscode/test-electron": "4.0.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "mocha": "12.0.3",
+    "typescript": "7.1.2"
+  }
+}
