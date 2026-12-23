@@ -28,3 +28,12 @@ __doc/
 
 # Compiled by gdb loading the gdb script of the IntelliJ plugin
 __pycache__/
+
+# The VS Code extension, its bundles, the grammar and the gdb script copied from the IntelliJ plugin
+/vscode/node_modules/
+/vscode/.vscode-test/
+/vscode/dist/
+/vscode/gdb/
+/vscode/out/
+/vscode/textmate/
+/vscode/*.vsix
