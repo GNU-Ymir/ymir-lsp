@@ -1,6 +1,6 @@
 ;;; ymir-lsp-test.el --- Tests of ymir-lsp.el -*- lexical-binding: t; -*-
 
-;; emacs -Q --batch -L emacs -L <directory of yr-mode> -l emacs/test/ymir-lsp-test.el -f ert-run-tests-batch-and-exit
+;; emacs -Q --batch -L emacs -l emacs/test/ymir-lsp-test.el -f ert-run-tests-batch-and-exit
 
 (require 'ert)
 (require 'eglot)
