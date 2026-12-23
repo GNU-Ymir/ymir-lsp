@@ -2,5 +2,5 @@
 #
 # - BROKKR_VERSION: the release of brokkr, and of the std released with it, from github.com/GNU-Ymir/bootstrap.
 # - GYLLIR_VERSION: the release of gyllir driving it, from github.com/GNU-Ymir/Gyllir.
-BROKKR_VERSION=1.21.1
+BROKKR_VERSION=1.21.2
 GYLLIR_VERSION=1.21.0
