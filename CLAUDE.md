@@ -4,9 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`ymir-lsp`, the language server of Ymir, written in Ymir on top of the `ymirc` frontend library
-(a gyllir dependency on the `master` branch of GNU-Ymir/bootstrap, pinned by `gyllir.lock`), and
-`intellij/`, the IntelliJ plugin starting it through LSP4IJ. See `README.md` for the builds.
+`ymir-lsp`, the language server of Ymir, written in Ymir on top of the `ymirc` frontend and the
+`ymirfmt` formatter, libraries of GNU-Ymir/bootstrap (a gyllir dependency pinned by `gyllir.lock`),
+and `intellij/`, the IntelliJ plugin starting it through LSP4IJ. See `README.md` for the builds. The
+canonical form is the one of `ymirfmt`: it is changed, and tested, in bootstrap.
 
 ## Issue tracking (Plane)
 

@@ -8,6 +8,7 @@ in outline;
 use ymirc::query;
 use ymirc::semantic::symbol;
 use ymirc::syntax::declaration::{block, custom, function};
+use ymirc::utils::format;
 
 /**
  * @returns: the declarations of `file`, found in the symbol tree of `root`,
@@ -19,8 +20,8 @@ pub fn symbols(root: &Symbol, file: [c8])-> [DocumentSymbol] {
 
 /**
  * @returns: the declarations of `file` nested in `sym`; a module of the file
- * itself is not one, its own being, nor is an impl, its methods being the
- * ones of its class, and the ones of a companion module are its type's
+ * itself is not one, its own being, nor is an impl in a type, its methods being
+ * the ones of its type, and the ones of a companion module are its type's
  */
 fn collect(sym: &Symbol, file: [c8])-> [DocumentSymbol] {
     let mut res: [DocumentSymbol] = [];
@@ -31,12 +32,18 @@ fn collect(sym: &Symbol, file: [c8])-> [DocumentSymbol] {
             continue;
         }
 
-        if (s of ImplSymbol) {
+        if let im: &ImplSymbol = s && !im.isExternal {
             res ~= collect(s, file);
             continue;
         }
 
         if (s.loc.isEof || s.loc.filename != file) continue;
+        if let Ok(im) = externalImpl(s) {
+            let forType = if let Ok(t) = im.forType { format("%", t) } else { "" };
+            res ~= [DocumentSymbol(format("impl % for %", im.who, forType), SymbolKind::OBJECT, s.loc, sorted(collect(s, file)))];
+            continue;
+        }
+
         if let Ok(kind) = kindOf(s) {
             let mut children = collect(s, file);
             if let c: &ClassSymbol = s {
@@ -59,6 +66,19 @@ fn collect(sym: &Symbol, file: [c8])-> [DocumentSymbol] {
     }
 
     res
+}
+
+/**
+ * @returns: the impl of a trait written out of a type `sym` is, a template one
+ * included, none if it is not one
+ */
+fn externalImpl(sym: &Symbol)-> (&ImplDecl)? {
+    if let im: &ImplSymbol = sym return im.decl?;
+    if let t: &TemplateSymbol = sym {
+        if let im: &ImplDecl = t.decl.decl return im?;
+    }
+
+    none
 }
 
 /**
@@ -110,6 +130,7 @@ fn kindOf(sym: &Symbol)-> (SymbolKind)? {
             UnionDecl()    => return SymbolKind::STRUCT?;
             _              => return SymbolKind::FUNCTION?;
         }
+        _ => {}
     }
 
     none

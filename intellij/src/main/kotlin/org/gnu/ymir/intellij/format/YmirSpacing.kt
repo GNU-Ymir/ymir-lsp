@@ -57,6 +57,7 @@ class YmirSpacing(private val code: List<YmirToken>) {
     private fun spaced(i: Int, j: Int): Boolean {
         val a = code[i].text
         val b = code[j].text
+        if (a == "|" && b == "|") return true
         if (j in lambdaCloses) return false
         if (b == ";" && enclosing[j] >= 0 && code[enclosing[j]].text == "[") return true
         if (b == ":" && i > 0 && code[i - 1].text == "enum") return true
@@ -68,7 +69,7 @@ class YmirSpacing(private val code: List<YmirToken>) {
         if (a == "->" || a == ":") return true
 
         if (isUnary(i)) return false
-        if (a == "|" && isLambdaOpen(i)) return false
+        if (a == "|" && i !in lambdaCloses && isLambdaOpen(i)) return false
 
         if (b == "::") return !endsOperand(i) || isKeyword(i)
         if (b == "!") {
@@ -108,7 +109,30 @@ class YmirSpacing(private val code: List<YmirToken>) {
     private fun isBlockBrace(open: Int): Boolean {
         if (open == 0) return true
         val p = code[open - 1].text
-        return p != "!" && p != "@" && p != "::"
+        return p != "!" && p != "@" && p != "::" && !isTemplateBrace(open)
+    }
+
+    /** Whether the brace `open` holds the template parameters of a declaration, `fn name {T} (`, or `impl if (...) {T}`. */
+    private fun isTemplateBrace(open: Int): Boolean {
+        var k = open - 1
+        while (k >= 0 && code[k].text !in DECLARATIONS) {
+            if (code[k].isClosing()) {
+                val o = partners[k]
+                if (o < 1 || (code[o].isPunctuation("{") && !code[o - 1].isPunctuation("!"))) return false
+                k = o
+            } else if (code[k].isOpening() || code[k].text in HEADER_ENDS) {
+                return false
+            }
+            k--
+        }
+
+        if (k < 0) return false
+        val next = if (partners[open] < 0) null else code.getOrNull(partners[open] + 1)?.text
+        return when (code[k].text) {
+            "impl" -> k == open - 1 || code[k + 1].text == "if"
+            "fn", "def", "over" -> code[open - 1].kind == YmirToken.Kind.IDENTIFIER
+            else -> next == "{" || next == "over"
+        }
     }
 
     private fun isUnary(i: Int): Boolean {
@@ -125,7 +149,8 @@ class YmirSpacing(private val code: List<YmirToken>) {
     private fun endsOperand(i: Int): Boolean {
         val t = code[i]
         if (t.text == ")" || t.text == "]" || t.text == "}" || t.text == "?" || t.text == "$") return true
-        if (i in lambdaCloses) return false
+        if (i in lambdaCloses || isClause(i)) return false
+        if (isPostfix(i)) return true
         return when (t.kind) {
             YmirToken.Kind.KEYWORD -> isValueKeyword(t.text)
             YmirToken.Kind.PUNCTUATION -> false
@@ -133,16 +158,34 @@ class YmirSpacing(private val code: List<YmirToken>) {
         }
     }
 
+    /** Whether the token `i` is an operator written after its operand, as in `x.await`. */
+    private fun isPostfix(i: Int): Boolean =
+        code[i].kind == YmirToken.Kind.KEYWORD && i > 0 && code[i - 1].isPunctuation(".")
+
+    /** Whether the token `i` starts a clause, being where no identifier can be: after an operand, a type or `loop`. */
+    private fun isClause(i: Int): Boolean {
+        if (code[i].kind != YmirToken.Kind.IDENTIFIER || code[i].text !in YmirLexer.CLAUSES || i == 0) return false
+        val p = code[i - 1]
+        if (p.text == "loop") return true
+        if (p.isPunctuation("}") || !endsOperand(i - 1)) return false
+        return !p.isPunctuation(")") || partners[i - 1] < 1 || code[partners[i - 1] - 1].text != "if"
+    }
+
     private fun isKeyword(i: Int): Boolean {
         val t = code[i].text
-        return code[i].kind == YmirToken.Kind.KEYWORD && t.isNotEmpty() && (t[0] in 'a'..'z' || t[0] == '_' || t[0] == '!')
+        return !isPostfix(i) && code[i].kind == YmirToken.Kind.KEYWORD && t.isNotEmpty() && (t[0] in 'a'..'z' || t[0] == '_' || t[0] == '!')
     }
 
     private companion object {
+        val DECLARATIONS = setOf("fn", "def", "over", "impl", "class", "record", "trait", "entity", "enum")
+
+        val HEADER_ENDS = setOf(";", "=", "=>", "->", "with", "for", "in", "match")
+
         val UNARIES = setOf("-", "&", "*", "!", "&?", "..")
 
         fun isTightKeyword(t: String): Boolean =
-            t == "assert" || t == "typeof" || t == "sizeof" || t == "panic" || t == "self" || t == "super" || t == "__pragma"
+            t == "assert" || t == "typeof" || t == "sizeof" || t == "panic" || t == "self" || t == "super" || t == "__pragma" ||
+                t == "Ok" || t == "Err"
 
         fun isBangKeyword(t: String): Boolean = t == "cast" || t == "__pragma" || t == "template"
 

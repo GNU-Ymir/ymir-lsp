@@ -32,12 +32,15 @@ object YmirLexer {
     /** The words ymirc forbids as identifiers. */
     val KEYWORDS = setOf(
         "alias", "assert", "async", "atomic", "await", "break", "cast", "catch", "class", "const", "continue", "copy",
-        "cte", "dcopy", "def", "dg", "dmut", "else", "entity", "enum", "expand", "extern", "false", "for", "fn",
+        "cte", "dcopy", "def", "dg", "dmut", "else", "entity", "enum", "Err", "expand", "extern", "false", "for", "fn",
         "future", "if", "impl", "in", "is", "lazy", "let", "loop", "macro", "match", "__mock", "mod", "move", "mut",
-        "none", "null", "of", "panic", "__pragma", "record", "ref", "return", "self", "spawn", "static", "super",
-        "template", "throw", "throws", "trait", "true", "typeof", "_", "union", "__test", "unsafe", "use", "while",
+        "none", "null", "of", "Ok", "panic", "__pragma", "record", "ref", "return", "self", "spawn", "static", "super",
+        "template", "throw", "throws", "trait", "true", "try", "typeof", "_", "union", "__test", "unsafe", "use", "while",
         "with", "yield",
     )
+
+    /** The words starting a clause of a contract, or the invariant of a loop, which are identifiers elsewhere. */
+    val CLAUSES = setOf("requires", "ensures", "invariant")
 
     private val PUNCTUATIONS = listOf(
         "^^=", "<<=", ">>=", "<=>", "<!>", "...",

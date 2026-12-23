@@ -7,8 +7,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * The memory the language server may use, in MiB, `0` for no limit. A systemd user scope kills the
- * server past it, without letting it swap, and the heap of its GC is capped by it where there is none.
+ * The memory the language server may use, in MiB, `0` for no limit. Its GC aims at half of it, and a
+ * systemd user scope kills the server past it, without letting it swap.
  */
 data class YmirMemoryBudget(val mebibytes: Int, val systemd: Boolean = systemdUserSession()) {
 
@@ -21,10 +21,12 @@ data class YmirMemoryBudget(val mebibytes: Int, val systemd: Boolean = systemdUs
             "systemd-run", "--user", "--scope", "--quiet",
             "-p", "MemoryMax=${mebibytes}M", "-p", "MemorySwapMax=0",
             serverPath,
-        )
-        else -> GeneralCommandLine(serverPath)
-            .withEnvironment(GC_MAXIMUM_HEAP_SIZE, (mebibytes.toLong() shl 20).toString())
+        ).withEnvironment(gcEnvironment())
+        else -> GeneralCommandLine(serverPath).withEnvironment(gcEnvironment())
     }
+
+    /** The GC collects once its heap grew by half, and more often near half of the budget. */
+    private fun gcEnvironment(): Map<String, String> = mapOf(GC_LIMIT to "${mebibytes / 2}M", GC_GROWTH to "50")
 
     /** Whether a server ending on `exitCode`, its GC having reported running out of memory or not, was killed on the budget. */
     fun exceeded(exitCode: Int, gcOutOfMemory: Boolean): Boolean = when {
@@ -34,10 +36,14 @@ data class YmirMemoryBudget(val mebibytes: Int, val systemd: Boolean = systemdUs
     }
 
     companion object {
-        const val GC_MAXIMUM_HEAP_SIZE = "GC_MAXIMUM_HEAP_SIZE"
+        /** The memory limit of the GC of midgard, which it aims at without ever failing an allocation past it. */
+        const val GC_LIMIT = "NIDHOGG_MEMLIMIT"
 
-        /** The warning of the Boehm GC failing an allocation past its maximum heap size. */
-        const val GC_OUT_OF_MEMORY = "Out of Memory! Heap size"
+        /** The growth of its heap the GC of midgard waits for between two collections, in percent. */
+        const val GC_GROWTH = "NIDHOGG_GOGC"
+
+        /** What the GC of midgard writes before aborting when the system gives it no more memory. */
+        const val GC_OUT_OF_MEMORY = "nidhogg: out of memory"
 
         /** The exit code of a process killed by SIGKILL, as the kernel kills a scope past its `MemoryMax`. */
         const val KILLED = 128 + 9

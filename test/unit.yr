@@ -5,13 +5,12 @@ use ymir_lsp::unit;
 use std::fs;
 
 /**
- * @returns: a package `pkg`, depending on `dep` depending on `sub`, and on the
- * std its `.deps` holds, in a new temporary directory
+ * @returns: a package `pkg`, depending on `dep` depending on `sub`, in a new
+ * temporary directory
  */
 fn package()-> Path {
     let files = copy [
-        ("gyllir.toml", "name = \"pkg\"\ntype = \"executable\"\nflags = [\"-fversion=Feature\", \"-O2\"]\n\n[std]\nversion = \"1.14.1\"\n\n[dependencies.dep]\nversion = \"master\"\n"),
-        (".deps/std/.iprefix/include/ymir/1.14/__lib__.yr", "in __lib__;\n"),
+        ("gyllir.toml", "name = \"pkg\"\nversion = \"0.2.0\"\ntype = \"executable\"\nflags = [\"-fversion=Feature\", \"-O2\"]\n\n[dependencies.dep]\nversion = \"master\"\n"),
         ("src/main.yr", "mod ::a;\n"),
         ("src/a/b.yr", "in b;\n"),
         ("test/__test__.yr", "mod .t;\n"),
@@ -49,7 +48,7 @@ fn written(files: [([c8], [c8])])-> Path {
  */
 fn targetsPackage()-> Path {
     let files = copy [
-        ("gyllir.toml", "name = \"multi\"\n\n[targets.core]\ntype = \"library\"\nsource-dir = \"core\"\npackage-root = \"__lib__\"\nflags = [\"-nostdinc\", \"-fversion=Core\"]\ntests = false\n\n[targets.helpers]\ntype = \"library\"\nsource-dir = \"helpers\"\npackage-root = \"__lib__\"\nflags = [\"-I\", \"./core/\", \"-I../shared\"]\ntargets = [\"core\"]\ntests = false\n\n[targets.app]\ntype = \"executable\"\nsource-dir = \"app\"\ntest-dir = \"app-test\"\ndependencies = [\"dep\"]\ntargets = [\"helpers\"]\n\n[dependencies.dep]\nversion = \"master\"\ntargets = [\"two\"]\n\n[dependencies.other]\nversion = \"master\"\n"),
+        ("gyllir.toml", "name = \"multi\"\n\n[targets.core]\ntype = \"library\"\nsource-dir = \"core\"\npackage-root = \"__lib__\"\nflags = [\"-nostdinc\", \"-fversion=Core\"]\ntests = false\n\n[targets.helpers]\ntype = \"library\"\nsource-dir = \"helpers\"\npackage-root = \"__lib__\"\nflags = [\"-I\", \"./core/\", \"-I../shared\"]\ntargets = [\"core\"]\ntests = false\n\n[targets.app]\ntype = \"executable\"\nsource-dir = \"app\"\ntest-dir = \"app-test\"\ndependencies = [\"dep\"]\ntargets = [\"helpers\"]\n\n[dependencies.dep]\nversion = \"master\"\nlink-targets = [\"two\"]\n\n[dependencies.other]\nversion = \"master\"\n"),
         ("core/__lib__.yr", "in __lib__;\n"),
         ("core/c.yr", "in c;\n"),
         ("helpers/__lib__.yr", "in __lib__;\n"),
@@ -69,22 +68,34 @@ fn targetsPackage()-> Path {
 }
 
 /**
- * Pins the compiler of the package `pkg` as gyllir installs it, its std locked as bundled with it
+ * Write the file `name` of the package `pkg`
  */
-fn pinned(pkg: Path) {
-    let files = copy [
-        (".deps/compiler/usr/bin/gyc", "#!/bin/sh\n"),
-        ("gyllir.lock", "lock-version = 1\n\n[[package]]\nname = \"std\"\nversion = \"1.14.1\"\nbundled = true\n")
-    ];
-
-    for f in files {
-        let (name, content) = f;
-        let file = pkg.push(name);
-        if (!fs::isDir(file.parent())) fs::createDir(file.parent(), recursive-> true);
-        fs::writeFile(file, content);
-    }
+fn put(pkg: Path, name: [c8], content: [c8]) {
+    let file = pkg.push(name);
+    if (!fs::isDir(file.parent())) fs::createDir(file.parent(), recursive-> true);
+    fs::writeFile(file, content);
 } catch {
     _ => {}
+}
+
+/**
+ * @returns: a package of the path targets `front`, of two libraries, and `tool`,
+ * and of the target `app` linking the library `b` of `front`, in a new temporary directory
+ */
+fn pathsPackage()-> Path {
+    let files = copy [
+        ("gyllir.toml", "name = \"root\"\n\n[targets.front]\npath = \"front\"\n\n[targets.tool]\npath = \"./tool\"\n\n[targets.app]\ntype = \"executable\"\nsource-dir = \"app\"\ntests = false\ntargets = [\"front.b\"]\n\n[targets.app.version]\nCOMMIT = \"abc\"\nLEVEL = 2\nTRACE = true\nOFF = false\n"),
+        ("app/app.yr", "in app;\n"),
+        ("front/gyllir.toml", "name = \"front\"\n\n[targets.a]\ntype = \"library\"\nsource-dir = \"a\"\ntests = false\n\n[targets.b]\ntype = \"library\"\nsource-dir = \"b\"\ntests = false\ntargets = [\"a\"]\n\n[dependencies.dep]\nversion = \"*\"\n"),
+        ("front/a/a.yr", "in a;\n"),
+        ("front/b/b.yr", "in b;\n"),
+        ("tool/gyllir.toml", "name = \"tool\"\ntype = \"executable\"\nflags = [\"--target\", \"wasm32-wasip1\", \"--fversion\", \"Tool\"]\n"),
+        ("tool/src/main.yr", "in main;\n"),
+        (".deps/dep/gyllir.toml", "name = \"dep\"\ntype = \"library\"\n"),
+        (".deps/dep/src/__lib__.yr", "in __lib__;\n")
+    ];
+
+    written(files)
 }
 
 fn remove(pkg: Path) {
@@ -109,10 +120,9 @@ __test a_source_file_is_a_module_of_its_package {
     assert(u.root.toStr() == pkg.push("src/main.yr").toStr());
     assert(u.module.toStr() == "a/b");
     assert(paths(u.includes) == [pkg.push(".deps/sub/src/__lib__.yr").toStr(), pkg.push(".deps/dep/src/dep.yr").toStr()], joined(u.includes));
-    assert(u.versions == ["Feature"]);
-    assert(u.prefix.toStr() == pkg.push(".deps/std/.iprefix").toStr());
+    assert(u.versions == ["PACKAGE_VERSION=0.2.0", "Feature"]);
+    assert(u.prefix.isEmpty() && u.triple == "");
 
-    // a dependency declaring no std uses the one of the compiler
     let dep = Unit::compiling(pkg.push(".deps/dep/src/dep.yr"));
     assert(dep.module.toStr() == "dep" && dep.prefix.isEmpty());
 
@@ -149,8 +159,7 @@ __test a_package_is_compiled_whole_with_its_tests {
     let units = Unit::ofPackage(pkg);
     assert(paths(copy [u.root for u in units]) == [pkg.push("src/main.yr").toStr(), pkg.push("test/__test__.yr").toStr()]);
     for u in units {
-        assert(u.module.isEmpty() && u.versions == ["Feature"]);
-        assert(u.prefix.toStr() == pkg.push(".deps/std/.iprefix").toStr());
+        assert(u.module.isEmpty() && u.versions == ["PACKAGE_VERSION=0.2.0", "Feature"]);
     }
 
     assert(units[1].includes.len == units[0].includes.len + 1us);
@@ -164,7 +173,7 @@ __test a_compilation_sees_its_package_its_imports_and_its_std {
     let pkg = package();
     let src = Unit::compiling(pkg.push("src/a/b.yr"));
     assert(src.sees(pkg.push("src/main.yr")) && src.sees(pkg.push(".deps/sub/src/__lib__.yr")));
-    assert(src.sees(pkg.push(".deps/std/.iprefix/include/ymir/1.14/__lib__.yr")));
+    assert(Unit(pkg.push("src/main.yr"), prefix-> Path("/opt/ymir/usr")).sees(Path("/opt/ymir/usr/include/ymir/1.20/__lib__.yr")));
     assert(!src.sees(pkg.push("test/t.yr")) && !src.sees(pkg.push("notes/x.yr")));
 
     // the tests read the sources of the package
@@ -176,19 +185,64 @@ __test a_compilation_sees_its_package_its_imports_and_its_std {
     remove(pkg);
 }
 
-__test a_package_is_compiled_by_the_compiler_gyllir_pinned_and_its_bundled_std {
-    let pkg = package();
-    assert(Unit::compiling(pkg.push("src/a/b.yr")).compiler == "gyc");
-    pinned(pkg);
+/**
+ * @returns: the compiler of the source `src/a/b.yr` of the package `pkg`
+ */
+fn compilerOf(pkg: Path)-> [c8] {
+    Unit::compiling(pkg.push("src/a/b.yr")).compiler
+}
 
-    // the std locked as bundled is the one of the compiler, even when an older one is left in `.deps`
-    let gyc = pkg.push(".deps/compiler/usr/bin/gyc").toStr();
-    let u = Unit::compiling(pkg.push("src/a/b.yr"));
-    assert(u.compiler == gyc && u.prefix.isEmpty());
+__test a_package_is_compiled_by_the_compiler_its_configuration_names {
+    let pkg = package();
+    let toml = fs::readFile(pkg.push("gyllir.toml"));
+    assert(compilerOf(pkg) == "brokkr");
+
+    // the release gyllir installed, brokkr or the gyc of before its first one
+    put(pkg, ".deps/compiler/usr/bin/brokkr", "#!/bin/sh\n");
+    assert(compilerOf(pkg) == "brokkr");
+    put(pkg, "gyllir.toml", toml ~ "\n[compiler]\nversion = \"1.20.0\"\n");
+    let brokkr = pkg.push(".deps/compiler/usr/bin/brokkr").toStr();
+    assert(compilerOf(pkg) == brokkr);
 
     // a dependency is compiled by the compiler of the package it is in the `.deps` of
-    assert(Unit::compiling(pkg.push(".deps/dep/src/dep.yr")).compiler == gyc);
-    assert(Unit::compiling(pkg.push("notes/x.yr")).compiler == "gyc");
+    assert(Unit::compiling(pkg.push(".deps/dep/src/dep.yr")).compiler == brokkr);
+    assert(Unit::compiling(pkg.push("notes/x.yr")).compiler == "brokkr");
+
+    put(pkg, "gyllir.toml", toml ~ "\n[compiler]\nversion = \"1.17.0\"\n");
+    assert(compilerOf(pkg) == "gyc");
+    put(pkg, "gyllir.toml", toml ~ "\n[compiler]\nname = \"gyc\"\nversion = \"1.18.0\"\n");
+    assert(compilerOf(pkg) == "gyc");
+    put(pkg, "gyllir.toml", toml ~ "\n[compiler]\nbin = \"/opt/brokkr\"\n");
+    assert(compilerOf(pkg) == "/opt/brokkr");
+    remove(pkg);
+}
+
+__test the_override_of_a_package_is_laid_over_its_configuration {
+    let pkg = package();
+    put(pkg, "gyllir.toml", fs::readFile(pkg.push("gyllir.toml")) ~ "\n[compiler]\nversion = \"1.20.0\"\n");
+    put(pkg, "gyllir.toml.override", "flags = [\"-fversion=Local\"]\n\n[compiler]\nbin = \"local-brokkr\"\n\n[dependencies.dep]\nurl = { local = \"/x\" }\n");
+    let u = Unit::compiling(pkg.push("src/a/b.yr"));
+    assert(u.versions == ["PACKAGE_VERSION=0.2.0", "Local"] && u.compiler == "local-brokkr");
+    assert(u.includes.len == 2us, joined(u.includes));
+    remove(pkg);
+}
+
+__test a_target_compiles_against_the_libraries_of_the_path_targets_it_links {
+    let pkg = pathsPackage();
+    let dep = pkg.push(".deps/dep/src/__lib__.yr").toStr();
+    let u = Unit::compiling(pkg.push("app/app.yr"));
+    assert(paths(u.includes) == [pkg.push("front/a/a.yr").toStr(), pkg.push("front/b/b.yr").toStr()], joined(u.includes));
+    assert(u.versions == ["COMMIT=abc", "LEVEL=2", "TRACE"]);
+
+    let t = Unit::compiling(pkg.push("tool/src/main.yr"));
+    assert(t.triple == "wasm32-wasip1" && t.versions == ["Tool"]);
+    assert(paths(copy [x.root for x in Unit::ofPackage(pkg)]) == [pkg.push("app/app.yr").toStr(), pkg.push("front/a/a.yr").toStr(), pkg.push("front/b/b.yr").toStr(), pkg.push("tool/src/main.yr").toStr()]);
+
+    // the package of a path target is built with the `.deps` and the compiler of the one declaring it
+    put(pkg, "front/gyllir.toml", "name = \"front\"\ntype = \"library\"\n\n[dependencies.dep]\nversion = \"*\"\n");
+    put(pkg, "gyllir.toml", fs::readFile(pkg.push("gyllir.toml")) ~ "\n[compiler]\nbin = \"/opt/brokkr\"\n");
+    let f = Unit::compiling(pkg.push("front/src/x.yr"));
+    assert(paths(f.includes) == [dep] && f.compiler == "/opt/brokkr", joined(f.includes));
     remove(pkg);
 }
 

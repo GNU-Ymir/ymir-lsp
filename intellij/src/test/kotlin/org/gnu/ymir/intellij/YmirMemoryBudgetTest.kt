@@ -43,13 +43,13 @@ class YmirMemoryBudgetTest : HeavyPlatformTestCase() {
             listOf("systemd-run", "--user", "--scope", "--quiet", "-p", "MemoryMax=2048M", "-p", "MemorySwapMax=0", "/opt/ymir-lsp"),
             commandLine.getCommandLineList(null),
         )
-        assertEmpty(commandLine.environment.keys)
+        assertEquals(mapOf("NIDHOGG_MEMLIMIT" to "1024M", "NIDHOGG_GOGC" to "50"), commandLine.environment)
     }
 
-    fun testWithoutSystemdTheGcHeapIsCapped() {
+    fun testWithoutSystemdOnlyTheGcIsLimited() {
         val commandLine = YmirMemoryBudget(512, systemd = false).commandLine("ymir-lsp")
         assertEquals("ymir-lsp", commandLine.commandLineString)
-        assertEquals(mapOf("GC_MAXIMUM_HEAP_SIZE" to "536870912"), commandLine.environment)
+        assertEquals(mapOf("NIDHOGG_MEMLIMIT" to "256M", "NIDHOGG_GOGC" to "50"), commandLine.environment)
     }
 
     fun testExceeded() {
@@ -70,7 +70,7 @@ class YmirMemoryBudgetTest : HeavyPlatformTestCase() {
     fun testAServerTheGcRanOutOfMemoryInIsStoppedOnTheBudget() {
         val restarted = run(
             YmirMemoryBudget(64, systemd = false),
-            "echo 'GC Warning: Out of Memory! Heap size: 63 MiB. Returning NULL!' >&2\nkill -SEGV $$",
+            "echo 'nidhogg: out of memory' >&2\nkill -ABRT $$",
         )
         assertBudgetNamed("64 MiB")
         assertFalse(restarted.get())

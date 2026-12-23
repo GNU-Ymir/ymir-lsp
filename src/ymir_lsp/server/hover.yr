@@ -158,6 +158,7 @@ fn label(name: [c8])-> [c8] {
         "returns"   => { return "Returns"; }
         "cteassert" => { return "Compile-time assertion"; }
         "assume"    => { return "Assumes"; }
+        _           => {}
     }
 
     let mut res = lower(name);

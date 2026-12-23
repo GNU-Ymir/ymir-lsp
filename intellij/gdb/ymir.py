@@ -20,7 +20,7 @@ _SCALARS = (gdb.TYPE_CODE_INT, gdb.TYPE_CODE_FLT, gdb.TYPE_CODE_BOOL, gdb.TYPE_C
 
 class _Demangler:
     """
-    The readings of a symbol mangled by gyc. A length does not always start
+    The readings of a symbol mangled by brokkr. A length does not always start
     where a path does, so every rule yields each way it reads the text from a
     position, as a `(text, end)` pair, the symbol keeping the reading that
     consumes it whole.
@@ -270,7 +270,7 @@ def _demangle_path(symbol):
 
 
 def demangle(symbol):
-    """The Ymir name of the symbol `symbol` mangled by gyc, `symbol` itself if it is not one."""
+    """The Ymir name of the symbol `symbol` mangled by brokkr, `symbol` itself if it is not one."""
     if not symbol.startswith("_Y"):
         return symbol
     base, dot, clone = symbol.partition(".")
@@ -388,7 +388,8 @@ def _class_name(vtable):
 class ElementsPrinter(_Printer):
     """
     A slice, `[T]`, or an array, `[T; N]`: a string when its elements are
-    characters, its elements otherwise, at most `print elements` of them.
+    characters, its elements otherwise, at most `print elements` of them. A
+    `c8` is an `u8` in the debug information, bytes that are text being a string too.
     """
 
     def __init__(self, val, length, ptr):
@@ -404,8 +405,7 @@ class ElementsPrinter(_Printer):
                 gdb.selected_inferior().read_memory(int(ptr), element.sizeof)
             except gdb.MemoryError:
                 self._readable = False
-        unnamed = element.name == "__unknown__" and element.code == gdb.TYPE_CODE_INT and element.sizeof == 1
-        if self._readable and ptr is not None and (element.name in ("c8", "c32") or unnamed):
+        if self._readable and ptr is not None and element.name in ("c8", "c32", "u8"):
             try:
                 self._text = _text(int(ptr), length, element.sizeof)
             except gdb.MemoryError:
@@ -524,8 +524,8 @@ class MapPrinter(_Printer):
 
 
 def _is_ymir(t):
-    """Whether `t` is a type of gyc, which names its scalars `__unknown__` and its aggregates `tuple_<n>`."""
-    return t.name is not None and (t.name == "__unknown__" or re.match(r"tuple_\d+$", t.name) is not None)
+    """Whether `t` is a type of brokkr, which names its scalars as Ymir does and its aggregates `tuple_<n>`."""
+    return t.name is not None and re.match(r"([iuf]\d+|bool|tuple_\d+)$", t.name) is not None
 
 
 def _fields(t):

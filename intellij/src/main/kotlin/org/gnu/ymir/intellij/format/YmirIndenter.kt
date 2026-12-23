@@ -153,6 +153,7 @@ class YmirIndenter(private val step: Int = INDENT) {
         fun isContinuation(t: YmirToken): Boolean = when (t.kind) {
             YmirToken.Kind.PUNCTUATION -> t.text in CONTINUATIONS
             YmirToken.Kind.KEYWORD -> t.text in CONTINUATION_KEYWORDS
+            YmirToken.Kind.IDENTIFIER -> t.text == "requires" || t.text == "ensures"
             else -> false
         }
     }

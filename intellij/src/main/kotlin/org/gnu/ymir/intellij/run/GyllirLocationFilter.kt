@@ -7,7 +7,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import java.nio.file.Path
 
 /**
- * Links the locations of the diagnostics of gyc, `src/main.yr:(4,9)`, to
+ * Links the locations of the diagnostics of brokkr, `src/main.yr:(4,9)`, to
  * their file, resolved against the directory of the package.
  */
 class GyllirLocationFilter(private val project: Project, private val dir: Path) : Filter {

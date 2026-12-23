@@ -21,17 +21,20 @@ pub record Target {
 
     pub let library: bool;
 
-    // The options it passes to gyc
+    // The options it passes to the compiler
     pub let flags: [[c8]];
 
     // The dependencies of its package it links, all of them when `all`
     pub let dependencies: [[c8]];
     pub let all: bool;
 
-    // The targets of its package it links
+    // The targets of its package it links, `target.sub` for one of a path target
     pub let links: [[c8]];
 
-    pub self (name: [c8], root: Path, tests: Path, library: bool, flags: [[c8]], dependencies: [[c8]] = [], all: bool = false, links: [[c8]] = [])
+    // The versions it sets, `NAME` or `NAME=VALUE`
+    pub let versions: [[c8]];
+
+    pub self (name: [c8], root: Path, tests: Path, library: bool, flags: [[c8]], dependencies: [[c8]] = [], all: bool = false, links: [[c8]] = [], versions: [[c8]] = [])
         with name = name
         , root = root
         , tests = tests
@@ -40,6 +43,7 @@ pub record Target {
         , dependencies = dependencies
         , all = all
         , links = links
+        , versions = versions
     {}
 
     /**
@@ -51,7 +55,7 @@ pub record Target {
 }
 
 /**
- * The options of gyc a target sets in its flags
+ * The options of the compiler a target sets in its flags
  */
 pub record Flags {
 
@@ -67,11 +71,15 @@ pub record Flags {
     // Whether it sets `-nostdinc`
     pub let standalone: bool;
 
-    pub self (includes: [Path], versions: [[c8]], prefix: Path, standalone: bool)
+    // Its `--target`, empty for the host
+    pub let triple: [c8];
+
+    pub self (includes: [Path], versions: [[c8]], prefix: Path, standalone: bool, triple: [c8])
         with includes = includes
         , versions = versions
         , prefix = prefix
         , standalone = standalone
+        , triple = triple
     {}
 }
 
@@ -104,7 +112,7 @@ pub fn inPackage(dir: Path, cfg: &Config, file: Path)-> (Unit)? {
 /**
  * @returns: the compilations of the whole package `dir` configured by `cfg`,
  * of the sources and of the tests of its targets, the ones whose root file
- * exists, once by root file
+ * exists, once by root file, and the ones of the packages of its path targets
  */
 pub fn wholePackage(dir: Path, cfg: &Config)-> [Unit] {
     let ts = targets(dir, cfg);
@@ -122,6 +130,10 @@ pub fn wholePackage(dir: Path, cfg: &Config)-> [Unit] {
         }
     }
 
+    for name in package::pathTargets(cfg) {
+        res = res ~ Unit::ofPackage(package::pathOf(dir, cfg, name));
+    }
+
     res
 }
 
@@ -131,20 +143,23 @@ pub fn wholePackage(dir: Path, cfg: &Config)-> [Unit] {
  */
 fn unitOf(dir: Path, cfg: &Config, ts: [Target], t: Target, tests: bool, module: Path)-> Unit {
     let fl = flags(dir, t.flags);
-    let mut includes = linked(dir, dir, cfg, ts, t, [], copy [t.name]);
+    let mut includes = linked(package::homeOf(dir), dir, cfg, ts, t, [], copy [t.name]);
     if (tests) includes = includes ~ [t.root];
 
-    let prefix = if (fl.prefix.isEmpty()) { Unit::stdPrefix(dir, cfg) } else { fl.prefix };
-    Unit(if (tests) { t.tests } else { t.root }, module-> module, includes-> unique(includes) ~ fl.includes, versions-> fl.versions, prefix-> prefix, standalone-> fl.standalone, compiler-> Unit::compilerOf(dir, cfg))
+    let mut versions = t.versions;
+    if let Ok(v) = cfg.str("version") versions = versions ~ ["PACKAGE_VERSION=" ~ v];
+    Unit(if (tests) { t.tests } else { t.root }, module-> module, includes-> unique(includes) ~ fl.includes, versions-> versions ~ fl.versions, prefix-> fl.prefix, standalone-> fl.standalone, compiler-> package::compilerOf(dir), triple-> fl.triple)
 }
 
 /**
- * @returns: the targets of the package `dir` configured by `cfg`, by name
+ * @returns: the targets of the package `dir` configured by `cfg`, by name, its
+ * path targets excepted
  */
 pub fn targets(dir: Path, cfg: &Config)-> [Target] {
     let mut res: [Target] = [];
     if let Ok(d: &Dict) = cfg["targets"]? {
         for name in d.sortedKeys() {
+            if let Ok(_) = cfg.str("targets", name, "path") continue;
             if let Ok(t) = cfg.at("targets", name) {
                 let rootName = t.str("package-root") ?? "";
                 let root = dir.push(t.str("source-dir") ?? "src").push((if (rootName == "") { name } else { rootName }) ~ ".yr");
@@ -152,15 +167,32 @@ pub fn targets(dir: Path, cfg: &Config)-> [Target] {
                     dir.push(t.str("test-dir") ?? "test").push((t.str("test-root") ?? "__test__") ~ ".yr")
                 } else { Path() };
 
-                res ~= [Target(name, root, tests, (t.str("type") ?? "") == "library", strings(t.elements("flags")), dependencies-> strings(t.elements("dependencies")), links-> strings(t.elements("targets")))];
+                res ~= [Target(name, root, tests, (t.str("type") ?? "") == "library", strings(t.elements("flags")), dependencies-> strings(t.elements("dependencies")), links-> strings(t.elements("targets")), versions-> versionsOf(t))];
             }
         }
-    }
 
-    if (res.len != 0us) return res;
+        if (d.sortedKeys().len != 0us) return res;
+    }
 
     let tests = if (cfg.boolean("tests") ?? true) { testRoot(dir, cfg) } else { Path() };
     copy [Target(cfg.str("name") ?? "", Unit::sourceRoot(dir, cfg), tests, (cfg.str("type") ?? "") == "library", strings(cfg.elements("flags")), all-> true)]
+}
+
+/**
+ * @returns: the versions the `version` of the target `t` sets, an array of names
+ * or a table of values, the ones set to false excepted
+ */
+fn versionsOf(t: &Config)-> [[c8]] {
+    let mut res = strings(t.elements("version"));
+    if let Ok(d: &Dict) = t["version"]? {
+        for name in d.sortedKeys() {
+            if let Ok(v) = t.str("version", name) res = res ~ [name ~ "=" ~ v];
+            else if let Ok(i) = t.int("version", name) res = res ~ [name ~ "=" ~ std::conv::to!{[c8]} (i)];
+            else if (t.boolean("version", name) ?? false) res = res ~ [name];
+        }
+    }
+
+    res
 }
 
 /**
@@ -180,6 +212,11 @@ fn linked(top: Path, dir: Path, cfg: &Config, ts: [Target], t: Target, seen: [[c
     let mut res = dependencies(top, dir, cfg, t, seen);
     for name in t.links {
         if (name in chain) continue;
+        if (isPathRef(cfg, name)) {
+            res = res ~ linkedPath(top, dir, cfg, name, seen);
+            continue;
+        }
+
         for l in ts {
             if (l.name == name) {
                 res = res ~ linked(top, dir, cfg, ts, l, seen, chain ~ [name]);
@@ -192,9 +229,50 @@ fn linked(top: Path, dir: Path, cfg: &Config, ts: [Target], t: Target, seen: [[c
 }
 
 /**
+ * @returns: whether `name`, `target` or `target.sub`, names a path target of `cfg`
+ */
+fn isPathRef(cfg: &Config, name: [c8])-> bool {
+    splitRef(name)._0 in package::pathTargets(cfg)
+}
+
+/**
+ * @returns: the target `name` names, and the one of its package it names, empty if none
+ */
+fn splitRef(name: [c8])-> ([c8], [c8]) {
+    for i, c in name if c == '.' {
+        return (name[0us .. i], name[i + 1us .. $]);
+    }
+
+    (name, "")
+}
+
+/**
+ * @returns: the root files `name` names in the package of a path target of the
+ * package `dir` configured by `cfg`, all of its libraries for a bare
+ * `target`, with the ones they compile against
+ */
+fn linkedPath(top: Path, dir: Path, cfg: &Config, name: [c8], seen: [[c8]])-> [Path] {
+    let (head, rest) = splitRef(name);
+    let sub = package::pathOf(dir, cfg, head);
+    let mut res: [Path] = [];
+    if let Ok(subCfg) = Unit::config(sub) {
+        if (isPathRef(subCfg, rest)) return linkedPath(top, sub, subCfg, rest, seen);
+        let ts = targets(sub, subCfg);
+        for t in ts {
+            if ((rest == "" && t.library) || t.name == rest) {
+                res = res ~ linked(top, sub, subCfg, ts, t, seen, copy [t.name]);
+                if (fs::isFile(t.root)) res = res ~ [t.root];
+            }
+        }
+    }
+
+    res
+}
+
+/**
  * @returns: the root files of the library targets of the dependencies `t`
  * selects in the package `dir` configured by `cfg`, and of theirs, found in the
- * `.deps` of `top` or of their dependent `dir`, the packages `seen` excepted
+ * `.deps` of `top` or of the one `dir` is built with, the packages `seen` excepted
  */
 pub fn dependencies(top: Path, dir: Path, cfg: &Config, t: Target, seen: [[c8]])-> [Path] {
     let mut res: [Path] = [];
@@ -205,16 +283,20 @@ pub fn dependencies(top: Path, dir: Path, cfg: &Config, t: Target, seen: [[c8]])
             visited = visited ~ [name];
 
             let mut depDir = top.push(DEPS_DIR).push(name);
-            if (!fs::isDir(depDir)) depDir = dir.push(DEPS_DIR).push(name);
+            if (!fs::isDir(depDir)) depDir = package::homeOf(dir).push(DEPS_DIR).push(name);
 
             if let Ok(depCfg) = Unit::config(depDir) {
-                let selected = strings(cfg.elements("dependencies", name, "targets"));
+                let selected = strings(cfg.elements("dependencies", name, "link-targets"));
                 let depTargets = targets(depDir, depCfg);
                 for s in depTargets {
-                    if (s.library && (selected.len == 0us || s.name in selected)) {
+                    if ((selected.len == 0us && s.library) || s.name in selected) {
                         res = res ~ linked(top, depDir, depCfg, depTargets, s, visited, copy [s.name]);
                         if (fs::isFile(s.root)) res = res ~ [s.root];
                     }
+                }
+
+                for r in (if (selected.len == 0us) { package::pathTargets(depCfg) } else { selected }) if isPathRef(depCfg, r) {
+                    res = res ~ linkedPath(top, depDir, depCfg, r, visited);
                 }
             }
         }
@@ -224,33 +306,47 @@ pub fn dependencies(top: Path, dir: Path, cfg: &Config, t: Target, seen: [[c8]])
 }
 
 /**
- * @returns: the options of gyc `fs` sets, its paths from the directory `dir`
+ * @returns: the options of the compiler `fs` sets, its paths from the directory `dir`
  */
 pub fn flags(dir: Path, fs: [[c8]])-> Flags {
     let mut includes: [Path] = [];
     let mut versions: [[c8]] = [];
     let mut prefix = Path();
     let mut standalone = false;
+    let mut triple = "";
     let mut pending = "";
-    for f in fs {
-        if (pending == "-I") {
-            includes = includes ~ [resolve(dir, f)];
-        } else if (pending == "-iprefix") {
-            prefix = resolve(dir, f);
+    for g in fs {
+        // brokkr reads its long options after one dash or two, joined to their value by a `=` or not
+        let f = if (g.len > 2us && g[0us .. 2us] == "--") { g[1us .. $] } else { g };
+        let isValue = pending != "";
+        match pending {
+            "-I"        => includes = includes ~ [resolve(dir, g)];
+            "-iprefix"  => prefix = resolve(dir, g);
+            "-fversion" => versions = versions ~ [g];
+            "-target"   => triple = g;
+            _           => {}
+        }
+
+        pending = "";
+        if (isValue) continue;
+        if (f == "-I" || f == "-iprefix" || f == "-fversion" || f == "-target") {
+            pending = f;
         } else if (f == "-nostdinc") {
             standalone = true;
         } else if let Ok(v) = joined(f, "-fversion=") {
             versions = versions ~ [v];
+        } else if let Ok(t) = joined(f, "-target=") {
+            triple = t;
+        } else if let Ok(p) = joined(f, "-iprefix=") {
+            prefix = resolve(dir, p);
         } else if let Ok(p) = joined(f, "-iprefix") {
             prefix = resolve(dir, p);
         } else if let Ok(p) = joined(f, "-I") {
             includes = includes ~ [resolve(dir, p)];
         }
-
-        pending = if (pending == "" && (f == "-I" || f == "-iprefix")) { f } else { "" };
     }
 
-    Flags(includes, versions, prefix, standalone)
+    Flags(includes, versions, prefix, standalone, triple)
 }
 
 /**
@@ -265,7 +361,7 @@ fn joined(f: [c8], opt: [c8])-> ([c8])? {
 /**
  * @returns: the path `p` from the directory `dir`, without its `.` and `..`
  */
-fn resolve(dir: Path, p: [c8])-> Path {
+pub fn resolve(dir: Path, p: [c8])-> Path {
     let path = Path(p);
     let mut res = if (path.isAbsolute()) { Path("/") } else { dir };
     for part in path.parts() {
