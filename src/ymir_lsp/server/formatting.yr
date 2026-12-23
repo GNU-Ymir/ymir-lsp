@@ -6,6 +6,8 @@ in formatting;
 use ymirc::query;
 use ymirc::errors::lsp;
 
+use ymirfmt::format;
+
 use std::config;
 
 /**

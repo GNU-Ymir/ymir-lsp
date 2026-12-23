@@ -20,7 +20,7 @@ mod ::utils;
 
 use core::{concurrency, exception};
 
-use ymir_lsp::{document, format, transport, unit};
+use ymir_lsp::{document, transport, unit};
 
 use ymirc::{parser, query, session};
 use ymirc::errors;
@@ -28,6 +28,8 @@ use ymirc::errors::{diagnostic, lsp};
 use ymirc::global::{common, state};
 use ymirc::lexing::word;
 use ymirc::semantic::index;
+
+use ymirfmt::format;
 
 use etc::runtime::gc;
 

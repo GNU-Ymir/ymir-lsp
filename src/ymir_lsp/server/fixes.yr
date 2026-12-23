@@ -6,13 +6,16 @@
  */
 in fixes;
 
-use ymir_lsp::format::source;
 use ymir_lsp::server::formatting;
 
 use ymirc::errors::lsp;
+use ymirc::lexing::lexer;
 use ymirc::semantic::{declarator, index, validator};
 use ymirc::semantic::generator::value::variable;
 use ymirc::syntax::errors;
+
+use ymirfmt::format;
+use ymirfmt::format::source;
 
 use std::fs;
 
@@ -86,7 +89,10 @@ fn unused(path: [c8], text: [c8], at: usize, lines: Lines)-> [QuickFix] {
  * starting at the offset `at`, its `dmut` if a part of it is written to
  */
 fn mutable(path: [c8], text: [c8], at: usize, idx: &SemanticIndex, lines: Lines)-> [QuickFix] {
-    let src = { Source::read(path, text) } catch { _: &ErrorMsg => return []; };
+    let src = {
+        let dmut lex = copy SrcLexer(path, text);
+        Source::read(path, text, alias lex)
+    } catch { _: &ErrorMsg => return []; };
 
     let t = if let Ok(i) = tokenAt(src, at) { i } else { return []; };
     let root = chainRoot(src, t);
