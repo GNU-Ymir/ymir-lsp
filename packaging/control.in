@@ -1,0 +1,7 @@
+Package: ymir-lsp
+Version: @VERSION@
+Architecture: amd64
+Maintainer: ecadorel
+Description: the language server of Ymir
+Depends: @DEPENDS@
+Recommends: brokkr, gyllir
