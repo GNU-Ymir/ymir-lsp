@@ -2,7 +2,7 @@
 The Ymir support of gdb: the frames named by their demangled Ymir function,
 the frames of the runtime under the main function of the program elided, the
 temporaries of the compiler left out of the locals, and the slices, options,
-maps and objects of Ymir printed as such.
+maps and objects of Ymir printed as such, the signal of the GC passed over.
 
 Loaded by `gdb -x ymir.py`, or `source ymir.py` in gdb.
 """
@@ -572,5 +572,8 @@ def register(objfile=None):
     target.frame_filters["ymir"] = YmirFrameFilter()
     gdb.printing.register_pretty_printer(objfile, YmirPrinters(), replace=True)
 
+
+# The GC of midgard stops the threads with SIGPWR
+gdb.execute("handle SIGPWR nostop noprint pass", to_string=True)
 
 register()
