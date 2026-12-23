@@ -277,7 +277,8 @@ fn applied(text: [c8], edits: [&Config])-> [c8] {
 
 __test a_session_formats_a_document_and_the_declarations_of_a_range {
     let uri = Document::ofPath(env::currentDir().push("test_resources/server/fmt.yr").toStr());
-    let text = "in fmt;\n\nfn  first() {\n  foo();\n}\n\nfn  second() {\n  bar();\n}\n";
+    let a = "anArgumentWhoseNameIsLongEnoughForTwoOfThemNotToFitOnALine";
+    let text = "in fmt;\n\nfn  first() {\n  foo(" ~ a ~ ", " ~ a ~ ");\n}\n\nfn  second() {\n  bar();\n}\n";
     let broken = "in fmt;\n\nfn first( {\n";
     let doc = "{\"textDocument\":{\"uri\":" ~ std::config::json::dump(copy Str(uri)) ~ "}";
     let options = ",\"options\":{\"tabSize\":4,\"insertSpaces\":true}";
@@ -300,11 +301,12 @@ __test a_session_formats_a_document_and_the_declarations_of_a_range {
     assert(caps.boolean("documentFormattingProvider") ?? false);
     assert(caps.boolean("documentRangeFormattingProvider") ?? false);
 
-    let whole = "in fmt;\n\nfn first() {\n    foo();\n}\n\nfn second() {\n    bar();\n}\n";
+    // a list that does not fit is broken as ymirfmt does, indented and ending with a comma
+    let whole = "in fmt;\n\nfn first() {\n    foo(\n        " ~ a ~ ",\n        " ~ a ~ ",\n    );\n}\n\nfn second() {\n    bar();\n}\n";
     assert(applied(text, response(msgs, 2i64).elements("result")) == whole);
 
     // the range is in the second function, the first one is left as it is
-    let part = "in fmt;\n\nfn  first() {\n  foo();\n}\n\nfn second() {\n    bar();\n}\n";
+    let part = "in fmt;\n\nfn  first() {\n  foo(" ~ a ~ ", " ~ a ~ ");\n}\n\nfn second() {\n    bar();\n}\n";
     assert(applied(text, response(msgs, 3i64).elements("result")) == part);
 
     // a document that does not parse has no canonical form
