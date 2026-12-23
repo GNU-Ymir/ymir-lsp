@@ -6,6 +6,25 @@ workspace symbols, completion, quick fixes and formatting over the Language Serv
 stdio or TCP. The repository also holds the IntelliJ plugin using it, in `intellij/`, the Emacs one,
 in `emacs/`, and the VS Code extension, in `vscode/`.
 
+## Installation
+
+A [release](https://github.com/GNU-Ymir/ymir-lsp/releases) holds the server and its plugins, all of
+its version:
+
+```sh
+sudo apt install ./ymir-lsp_<version>_amd64.deb     # the server, on Ubuntu 26.04
+code --install-extension ymir-<version>.vsix        # VS Code
+```
+
+`ymir-intellij-<version>.zip` is installed in IntelliJ by *Settings > Plugins > Install Plugin from
+Disk…*, and `ymir-lsp-<version>.tar` in Emacs by `M-x package-install-file`, `(ymir-lsp-setup)` being
+added to the init file. The server compiles the documents with the std of
+[brokkr](https://github.com/GNU-Ymir/bootstrap/releases), installed apart, as
+[gyllir](https://github.com/GNU-Ymir/Gyllir/releases) is.
+
+The *Release* workflow, started by hand, tests, packages and publishes them. `docker build --output
+dist .` writes the same files in `dist/`.
+
 ## The server
 
 ```sh
@@ -210,8 +229,8 @@ none is installed.
 
 ## The Emacs package
 
-`emacs/` serves the buffers of `yr-mode`, which it does not provide, through eglot, in Emacs 29 or
-later. It is a module of Doom Emacs as well, which the `uv run install-emacs` of ymir-dev installs,
+`emacs/` holds `yr-mode`, the major mode of the `.yr` files, and `ymir-lsp`, which serves its buffers
+through eglot, in Emacs 29 or later. It is a module of Doom Emacs as well, which the `uv run install-emacs` of ymir-dev installs,
 or by hand:
 
 ```sh
@@ -224,6 +243,7 @@ then `ymir` is added under `:lang` in `init.el`, and `doom sync` run. With `(lsp
 Emacs, `emacs/` is added to the `load-path`:
 
 ```elisp
+(require 'yr-mode)
 (require 'ymir-lsp)
 (ymir-lsp-setup)
 ```
@@ -240,7 +260,7 @@ module without any being offered a new one. Doom binds the commands under its lo
 quick fixes and `R` to rename.
 
 ```sh
-emacs -Q --batch -L emacs -L <directory of yr-mode> -l emacs/test/ymir-lsp-test.el -f ert-run-tests-batch-and-exit
+emacs -Q --batch -L emacs -l emacs/test/ymir-lsp-test.el -f ert-run-tests-batch-and-exit
 ```
 
 ## The VS Code extension

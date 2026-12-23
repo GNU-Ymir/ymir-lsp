@@ -35,7 +35,7 @@ use etc::runtime::gc;
 
 use std::{concurrency, config, fs};
 
-pub def VERSION = "0.1.0";
+pub def VERSION = __pragma!version_value(PACKAGE_VERSION);
 
 pub def COMPILED_DOCUMENTS = 5us;
 

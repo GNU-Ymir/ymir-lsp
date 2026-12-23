@@ -7,12 +7,12 @@ version = "0.1.0"
 name = "ymir-lsp"
 
 [compiler]
-version = "1.21.1"
+version = "1.21.2"
 
 [registry]
 git = "git@github.com:GNU-Ymir/ymir-lsp.git"
 
 [dependencies.ymirc]
-version = ">=1.21.1"
+version = ">=1.21.2"
 url = "git:https://github.com/GNU-Ymir/bootstrap.git"
 link-targets = ["ymirc", "ymirfmt"]

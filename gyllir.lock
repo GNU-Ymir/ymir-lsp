@@ -5,5 +5,5 @@ lock-version = 1
 [[package]]
 name = "ymirc"
 url = "git:https://github.com/GNU-Ymir/bootstrap.git"
-version = "1.21.1"
-sha = "47eee605a0464140f3a856234689f9227280d905"
+version = "1.21.2"
+sha = "1de0715970b19ecc3f84adac70d93319bec06931"

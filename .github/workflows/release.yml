@@ -1,0 +1,136 @@
+name: Release
+
+# Manual. The version comes from the pull requests merged since the last release tag
+# (next-version.sh): a minor for a feature or a breaking change, a patch for fixes only, unless the
+# `bump` input names the part, and the one of gyllir.toml for the first release. It is written into
+# the manifests of the server and of the plugins, the Dockerfile tests and packages that tree, then
+# the `chore: release <version>` commit and its tag are pushed onto the commit released, and the
+# .deb of the server, the .zip, .vsix and .tar of the plugins are published.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "The part of the version bumped: auto deduces it from the pull requests merged since the last release"
+        type: choice
+        options: [auto, major, minor, patch]
+        default: auto
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: [self-hosted, linux, x64]
+    steps:
+      # fetch-depth: 0 so the version and the changelog have the history and the tags they walk.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The self-hosted runners have no gh CLI of their own; the release steps below need one.
+      - uses: ./.github/actions/setup-gh
+
+      - name: Compute the version
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          VERSION="$(bash .github/scripts/next-version.sh $([ "$BUMP" != auto ] && echo --bump "$BUMP"))"
+          if [ -z "$VERSION" ]; then
+            echo "::error::nothing to release: no [feat], [breaking] or [fix] pull request merged since $(bash .github/scripts/changelog.sh --print-base)"
+            exit 1
+          fi
+          if gh release view "$VERSION" >/dev/null 2>&1 \
+             || git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null 2>&1; then
+            echo "::error::${VERSION} is already tagged or released"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      # The release body: the build provenance, what each file installs, then one entry per pull
+      # request merged since the previous release (grouped by the `[kind]` of its title).
+      - name: Build release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          . ./YMIR_VERSION
+          BASE="$(bash .github/scripts/changelog.sh --print-base)"
+          REPO="https://github.com/${GITHUB_REPOSITORY}"
+          {
+            echo "ymir-lsp ${VERSION}, built with brokkr ${BROKKR_VERSION} from ${GITHUB_SHA}."
+            echo
+            echo "- the server: \`sudo apt install ./ymir-lsp_${VERSION}_amd64.deb\`"
+            echo "- IntelliJ: \`ymir-intellij-${VERSION}.zip\`, by *Settings > Plugins > Install Plugin from Disk…*"
+            echo "- VS Code: \`code --install-extension ymir-${VERSION}.vsix\`"
+            echo "- Emacs: \`ymir-lsp-${VERSION}.tar\`, by \`M-x package-install-file\`, then \`(ymir-lsp-setup)\` in the init file"
+            echo
+            echo "## What's changed${BASE:+ since ${BASE}}"
+            echo
+            bash .github/scripts/changelog.sh --since "$BASE"
+            echo
+            if [ -n "$BASE" ]; then
+              echo "**Full changelog**: ${REPO}/compare/${BASE}...${VERSION}"
+            else
+              echo "**Full changelog**: ${REPO}/commits/${VERSION}"
+            fi
+          } > "${RUNNER_TEMP}/release-notes.md"
+          cat "${RUNNER_TEMP}/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write the version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          tools/set-version.sh "$VERSION"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # The self-hosted runner's global config signs tags, which makes `git tag` open an editor.
+          git config commit.gpgsign false
+          git config tag.gpgsign false
+          # Empty for the first release, of the version already written
+          git commit -q --allow-empty -am "chore: release ${VERSION}"
+          git tag "$VERSION"
+
+      - name: Test the server and install the packages
+        run: |
+          set -euo pipefail
+          for stage in test install-server install-emacs; do
+            docker build --progress plain --target "$stage" .
+          done
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          rm -rf "${RUNNER_TEMP}/dist"
+          docker build --progress plain --output "${RUNNER_TEMP}/dist" .
+          ls -l "${RUNNER_TEMP}/dist"
+
+      # One push for the commit and its tag: refused as a whole when the branch moved since the
+      # commit released, which is then released again from the new head instead.
+      - name: Push the release commit and its tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: git push --atomic origin "HEAD:refs/heads/${GITHUB_REF_NAME}" "refs/tags/${VERSION}"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd "${RUNNER_TEMP}/dist"
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Release $VERSION" \
+            --notes-file "${RUNNER_TEMP}/release-notes.md" \
+            "ymir-lsp_${VERSION}_amd64.deb" \
+            "ymir-intellij-${VERSION}.zip" \
+            "ymir-${VERSION}.vsix" \
+            "ymir-lsp-${VERSION}.tar"
