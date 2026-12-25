@@ -31,8 +31,9 @@ COPY test test
 COPY test_resources test_resources
 RUN gyllir test
 
+# On one thread: brokkr 1.22 generates code that crashes when it throws with several ones (YMI-506)
 FROM sources AS server
-RUN gyllir build --release
+RUN gyllir build --release --j 1
 COPY packaging packaging
 COPY tools tools
 RUN tools/make-deb.sh /dist
