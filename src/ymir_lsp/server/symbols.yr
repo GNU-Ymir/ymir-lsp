@@ -100,17 +100,17 @@ pub class SymbolTable {
     }
 
     /**
-     * @returns: the paths of the modules of the files other than `except`
-     * declaring a public `name`, the ones of the files of `project` first,
-     * each once
+     * @returns: the paths of the modules of the files other than `except`, and
+     * than the ones of the packages of root files `packages`, declaring a
+     * public `name` or named so, the ones of `project` first, each once
      */
-    pub fn exporting(self, name: [c8], project: [Path], except: [c8])-> [[c8]] {
+    pub fn exporting(self, name: [c8], project: [Path], except: [c8], packages: [Path])-> [[c8]] {
         use std::algorithm::sorting;
 
         let dmut seen: [[c8] => ()] = copy [];
         let mut res: [(bool, [c8])] = [];
-        for f, syms in self._files if f != except {
-            for s in syms if s.isPublic && s.name == name && s.container != "" && s.container !in seen {
+        for f, syms in self._files if f != except && !isOfPackage(f, packages) {
+            for s in syms if s.container != "" && s.container !in seen && ((s.isPublic && s.name == name) || lastName(s.container) == name) {
                 seen[s.container] = ();
                 res ~= [(isInProject(f, project), s.container)];
             }
@@ -193,6 +193,18 @@ pub fn isInProject(file: [c8], project: [Path])-> bool {
     let p = Path(file);
     for dir in project {
         if (dir.isPrefix(p) && !dir.push(".deps").isPrefix(p)) return true;
+    }
+
+    false
+}
+
+/**
+ * @returns: whether `file` is a module of a package of root file one of `roots`
+ */
+fn isOfPackage(file: [c8], roots: [Path])-> bool {
+    let p = Path(file);
+    for r in roots {
+        if (r == p || r.stripExtension().isPrefix(p)) return true;
     }
 
     false
