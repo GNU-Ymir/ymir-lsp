@@ -9,6 +9,7 @@ in server;
 mod ::code;
 mod ::compiled;
 mod ::error;
+mod ::exports;
 mod ::fixes;
 mod ::formatting;
 mod ::hover;
@@ -80,6 +81,9 @@ pub class Server {
 
     // The declarations of the modules compiled
     let dmut _symbols: &SymbolTable = copy SymbolTable();
+
+    // The public declarations of the packages the documents are compiled with
+    let dmut _exports: &exports::ExportIndex = copy exports::ExportIndex();
 
     // The directories of the workspace folders of the client
     let mut _folders: [Path] = [];
@@ -870,6 +874,7 @@ pub class Server {
         session:.enter();
         let diags = Flattening::diagnosticsOf(p.getWarnings() ~ thrown, encoding-> self._encoding);
         let paths = copy [d.path for d in docs];
+        let roots = (if (unit.standalone) { [] } else { copy [state::corePath().push("std.yr")] }) ~ unit.includes;
         let dmut texts: [[c8] => [c8]] = copy [];
         let mut published: [&Config] = [];
         for d in docs {
@@ -877,7 +882,7 @@ pub class Server {
             let dmut ofDoc = copy Array();
             for diag in diags {
                 if (diag.loc.file == d.path) {
-                    ofDoc:.push(lsp::JsonExporting::dump(fixes::withFixes(diag, d.path, d.saved, p.getIndex(), self._symbols, self._folders, self._encoding)));
+                    ofDoc:.push(lsp::JsonExporting::dump(fixes::withFixes(diag, d.path, d.saved, p.getIndex(), self._symbols, alias self._exports, roots, self._folders, self._encoding)));
                 } else if (diag.loc.file !in paths) {
                     ofDoc:.push(self.inDocument(diag, d.path));
                 }
