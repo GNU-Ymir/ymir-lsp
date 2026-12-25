@@ -106,11 +106,12 @@ once a prefix is written, the keywords.
 
 A diagnostic carries its quick fixes: the edits ymirc proposes, preceded by the ones of the server.
 An undefined symbol is fixed by the `use` of each module declaring it publicly, or binding it by a
-`pub use`, among the modules of the workspace symbols, a `use` resolving no symbol by its removal, a
-local variable written to while immutable by its `mut`, or its `dmut` when a part of it is written
-to, a variable declared `mut` but never mutated by the removal of its decorator, a `mod` declared
-without a root by its `mod ::x;` and its `mod .x;`, the one whose file exists first, and a
-`__version!X` by its `__pragma!has_version(X)`. The `use` declarations are rewritten in their
+`pub use`, among the modules of the workspace symbols and the public ones of the std and of the
+dependencies, used or not, and the name of a module by the `use` of it, a `use` resolving no symbol
+by its removal, a local variable written to while immutable by its `mut`, or its `dmut` when a part
+of it is written to, a variable declared `mut` but never mutated by the removal of its decorator, a
+`mod` declared without a root by its `mod ::x;` and its `mod .x;`, the one whose file exists first,
+and a `__version!X` by its `__pragma!has_version(X)`. The `use` declarations are rewritten in their
 canonical form, as the formatting writes them.
 
 The workspace symbols are the top-level declarations of the modules compiled, a named `use` being
