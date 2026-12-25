@@ -1,0 +1,172 @@
+/**
+ * The declarations a file can import from the packages it is compiled with, read
+ * from their sources, whether a compilation used their modules or not.
+ */
+in exports;
+
+use ymirc::syntax::declaration;
+use ymirc::syntax::declaration::{block, custom, function, macro_, module};
+use ymirc::syntax::visitor;
+
+use std::{fs, time};
+
+/**
+ * What a source file makes public
+ */
+record FileExports {
+
+    // When the file was last modified as it was read
+    pub let date: Instant;
+
+    pub let names: [[c8]];
+
+    // Its public modules, the ones declared by `mod ::x`, then by `mod .x`
+    pub let children: [[c8]];
+
+    pub let siblings: [[c8]];
+
+    pub self (date: Instant, names: [[c8]], children: [[c8]], siblings: [[c8]])
+        with date = date
+        , names = names
+        , children = children
+        , siblings = siblings
+    {}
+}
+
+/**
+ * The public declarations of the packages, each file being read again once modified
+ */
+@final
+pub class ExportIndex {
+
+    let dmut _files: [[c8] => FileExports] = copy [];
+
+    pub self () {}
+
+    /**
+     * @returns: the paths of the modules reached by public `mod`s from the
+     * root files `roots` that declare a public `name`, or hold the public
+     * module `name`, by path, each once
+     */
+    pub fn exporting(mut self, name: [c8], roots: [Path])-> [[c8]] {
+        use std::algorithm::sorting;
+
+        let dmut seen: [[c8] => ()] = copy [];
+        let dmut found: [[c8] => ()] = copy [];
+        let mut pending: [(Path, [[c8]])] = [];
+        for r in roots if fs::isFile(r) {
+            let stem = r.stripExtension().file();
+            pending ~= [(r, if (stem == "__lib__") { [] } else { copy [stem] })];
+        }
+
+        while (pending.len != 0us) {
+            let (file, path) = pending[$ - 1us];
+            pending = pending[0us .. $ - 1us];
+            if (file.toStr() in seen) continue;
+            seen[file.toStr()] = ();
+
+            let e = if let Ok(e) = self:.read(file) { e } else { continue; };
+            if (path.len != 0us && name in e.names) found[joined(path)] = ();
+            if (path.len > 1us && path[$ - 1us] == name) found[joined(path)] = ();
+
+            let dir = if (path.len == 0us) { file.parent() } else { file.stripExtension() };
+            for c in e.children {
+                pending ~= [(dir.push(c ~ ".yr"), path ~ [c])];
+            }
+
+            let above = if (path.len == 0us) { path } else { path[0us .. $ - 1us] };
+            for s in e.siblings {
+                pending ~= [(file.parent().push(s ~ ".yr"), above ~ [s])];
+            }
+        }
+
+        sort(copy [m for m, _ in found], |a, b| => a < b)
+    }
+
+    /**
+     * @returns: what `file` makes public, none if it cannot be read or parsed
+     */
+    fn read(mut self, file: Path)-> (FileExports)? {
+        let path = file.toStr();
+        let date = fs::fileDate(file);
+        if let Ok(e) = self._files[path] && e.date == date return e?;
+
+        let dmut visitor = copy SyntaxVisitor::fromStr(path, fs::readFile(file));
+        let mut names: [[c8]] = [];
+        let mut children: [[c8]] = [];
+        let mut siblings: [[c8]] = [];
+        collect(visitor:.read().decls, false, ref names, ref children, ref siblings);
+
+        let res = FileExports(date, names, children, siblings);
+        self._files[path] = res;
+        res?
+    } catch {
+        _ => none
+    }
+}
+
+/**
+ * Append to `names` the names `decls` declares publicly, and to `children` and
+ * `siblings` its public modules, `isPublic` being the protection of `decls`
+ */
+fn collect(decls: [&Declaration], isPublic: bool, ref mut names: [[c8]], ref mut children: [[c8]], ref mut siblings: [[c8]]) {
+    for d in decls {
+        match d {
+            b: &BlockDecl       => {
+                collect(b.decls, isPublic || b.protection == Protection::PUBLIC, ref names, ref children, ref siblings);
+                continue;
+            }
+            c: &CondBlockDecl   => {
+                collect(c.decls ~ [c.else_], isPublic, ref names, ref children, ref siblings);
+                continue;
+            }
+            b: &ExternBlockDecl => {
+                collect(b.decls, isPublic, ref names, ref children, ref siblings);
+                continue;
+            }
+            _                   => {}
+        }
+
+        if (!isPublic) continue;
+        match d {
+            i: &ImportDecl => {
+                if (i.isChild) children ~= [i.name.str];
+                else if (i.isSibling) siblings ~= [i.name.str];
+            }
+            _              => {
+                let name = nameOf(d);
+                if (name != "") names ~= [name];
+            }
+        }
+    }
+}
+
+/**
+ * @returns: the name the declaration `d` binds in its module, empty if none
+ */
+fn nameOf(d: &Declaration)-> [c8] {
+    match d {
+        t: &TemplateDecl  => return nameOf(t.decl);
+        t: &TaggedDecl    => return nameOf(t.decl);
+        f: &FunctionDecl  => return f.name.str;
+        t: &TypeDecl      => return t.name.str;
+        e: &EnumDecl      => return e.name.str;
+        t: &TraitDecl     => return t.name.str;
+        u: &UnionDecl     => return u.name.str;
+        m: &MacroDecl     => return m.name.str;
+        t: &TagDecl       => return t.name.str;
+        s: &DefDecl       => return s.name.str;
+        g: &GlobalVarDecl => return g.var.name.str;
+        u: &UseDecl       => return (if (u.name.isEof) { "" } else { u.name.str });
+        _                 => return "";
+    }
+}
+
+fn joined(path: [[c8]])-> [c8] {
+    let mut res = "";
+    for p in path {
+        res = if (res.len == 0us) { p } else { res ~ "::" ~ p };
+    }
+
+    res
+}

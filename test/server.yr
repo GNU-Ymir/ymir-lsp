@@ -403,6 +403,41 @@ __test the_diagnostics_carry_the_quick_fixes_of_the_server {
     }
 }
 
+/**
+ * @returns: the titles of the quick fixes of `diag`
+ */
+fn fixesOf(diag: &Config)-> [[c8]] {
+    copy [f.str("title") ?? "" for f in diag.elements("data", "fixes")]
+}
+
+__test an_undefined_symbol_is_imported_from_a_module_nothing_uses {
+    let dir = env::currentDir().push("test_resources/server");
+    let uri = Document::ofPath(dir.push("unimported.yr").toStr());
+    let text = "in unimported;\n\nfn main () {\n    let s = copy StringStream ();\n    let f = fs::isFile (Path (\"a\"));\n    println (s, f);\n}\n";
+
+    let start = request(1i64, "initialize", "{\"capabilities\":{}}") ~ notification("initialized", "{}");
+    let end = request(3i64, "shutdown", "null") ~ notification("exit", "null");
+    let (msgs, _) = session(start ~ opened(uri, text, 2i64) ~ end);
+
+    let mut fixes: [[c8]] = [];
+    for d in latest(msgs, uri) {
+        fixes ~= fixesOf(d);
+    }
+
+    for title in ["use std::stream", "use std::io", "use std::fs"] {
+        assert(title in fixes, title);
+    }
+
+    // the private modules declaring them cannot be imported
+    for title in ["use std::stream::string_stream", "use std::fs::sys", "use std::fs::path"] {
+        assert(title !in fixes, title);
+    }
+
+    let imported = "in unimported;\n\nuse std::{fs, io, stream};\n" ~ text["in unimported;\n".len .. $];
+    let (after, _) = session(start ~ opened(uri, imported, 2i64) ~ end);
+    assert(published(after, uri) != 0us && latest(after, uri).len == 0us);
+}
+
 __test a_public_named_use_is_a_declaration_of_its_module {
     let pkg = env::currentDir().push("test_resources/server/exports");
     let input = request(1i64, "initialize", "{\"rootUri\":" ~ std::config::json::dump(copy Str(Document::ofPath(pkg.toStr()))) ~ ",\"capabilities\":{}}")

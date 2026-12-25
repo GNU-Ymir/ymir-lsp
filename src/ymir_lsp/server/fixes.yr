@@ -6,7 +6,7 @@
  */
 in fixes;
 
-use ymir_lsp::server::formatting;
+use ymir_lsp::server::{exports, formatting, symbols};
 
 use ymirc::errors::lsp;
 use ymirc::lexing::lexer;
@@ -24,9 +24,10 @@ use std::fs;
  *   - d: a diagnostic of the compilation of `text`, the source of the file `path`
  *   - symbols: the declarations the modules to use are searched in, the ones of
  *     the files of `project` first
+ *   - index: the public declarations of the packages of root files `roots`
  * @returns: `d`, the quick fixes of the server before the ones of ymirc
  */
-pub fn withFixes(d: LspDiagnostic, path: [c8], text: [c8], idx: &SemanticIndex, symbols: &SymbolTable, project: [Path], encoding: PositionEncoding)-> LspDiagnostic {
+pub fn withFixes(d: LspDiagnostic, path: [c8], text: [c8], idx: &SemanticIndex, symbols: &SymbolTable, dmut index: &ExportIndex, roots: [Path], project: [Path], encoding: PositionEncoding)-> LspDiagnostic {
     let undefined = d.code == DeclareErrorMessage::UNDEF_VAR.code;
     let unmutated = d.code == ValidateErrorMessage::DECLARED_MUT_NOT_MUTATED.code;
     let rootless = d.code == SyntaxErrorMessage::MOD_WITHOUT_ROOT.code;
@@ -40,7 +41,7 @@ pub fn withFixes(d: LspDiagnostic, path: [c8], text: [c8], idx: &SemanticIndex, 
     let fixes = if (undefined && name == "__version") {
         versioned(path, text, end, lines)
     } else if (undefined) {
-        importing(path, text, name, symbols, project, lines)
+        importing(path, text, modulesOf(name, path, symbols, alias index, roots, project), lines)
     } else if (unmutated) {
         immutable(path, text, start, end, lines)
     } else if (rootless) {
@@ -56,13 +57,28 @@ pub fn withFixes(d: LspDiagnostic, path: [c8], text: [c8], idx: &SemanticIndex, 
 }
 
 /**
- * @returns: the `use` of each module declaring the public symbol `name`
+ * @returns: the modules the file `path` can import `name` from, the ones of
+ * the files of `project` first, a module of a package of `roots` only if it is
+ * public
  */
-fn importing(path: [c8], text: [c8], name: [c8], symbols: &SymbolTable, project: [Path], lines: Lines)-> [QuickFix] {
+fn modulesOf(name: [c8], path: [c8], symbols: &SymbolTable, dmut index: &ExportIndex, roots: [Path], project: [Path])-> [[c8]] {
     if (!isIdentifier(name)) return [];
 
+    let packages = copy [r for r in roots if !isInProject(r.toStr(), project)];
+    let mut res = symbols.exporting(name, project, except-> path, packages-> packages);
+    for m in index:.exporting(name, roots) if m !in res {
+        res ~= [m];
+    }
+
+    res
+}
+
+/**
+ * @returns: the `use` of each of `modules`
+ */
+fn importing(path: [c8], text: [c8], modules: [[c8]], lines: Lines)-> [QuickFix] {
     let mut res: [QuickFix] = [];
-    for m in symbols.exporting(name, project, except-> path) {
+    for m in modules {
         if let Ok(edits) = format::imports(path, text, add-> copy [segments(m)], remove-> []) && edits.len != 0us {
             res ~= [QuickFix("use " ~ m, edited(path, edits, lines))];
         }
